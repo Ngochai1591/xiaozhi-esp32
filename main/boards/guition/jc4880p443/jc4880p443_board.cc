@@ -1,0 +1,210 @@
+// Guition JC4880P443 (ESP32-P4 + ESP32-C6, 4.3" ST7701S 480x800 MIPI-DSI, GT911, ES8311)
+#include "wifi_board.h"
+#include "codecs/es8311_audio_codec.h"
+#include "application.h"
+#include "display/lcd_display.h"
+#include "button.h"
+#include "backlight.h"
+
+#include <esp_log.h>
+#include <esp_check.h>
+#include <driver/gpio.h>
+#include <driver/i2c_master.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <esp_lcd_panel_ops.h>
+#include <esp_lcd_mipi_dsi.h>
+#include <esp_ldo_regulator.h>
+#include <esp_lvgl_port.h>
+#include "esp_lcd_touch_gt911.h"
+
+#include "config.h"
+#include "lcd_init_cmds.h"
+
+#define TAG "JC4880P443"
+
+class GuitionJc4880p443 : public WifiBoard {
+private:
+    i2c_master_bus_handle_t i2c_bus_ = nullptr;
+    Button boot_button_;
+    LcdDisplay* display_ = nullptr;
+
+    void InitializeI2c() {
+        i2c_master_bus_config_t i2c_bus_cfg = {
+            .i2c_port = I2C_NUM_1,
+            .sda_io_num = AUDIO_CODEC_I2C_SDA_PIN,
+            .scl_io_num = AUDIO_CODEC_I2C_SCL_PIN,
+            .clk_source = I2C_CLK_SRC_DEFAULT,
+            .glitch_ignore_cnt = 7,
+            .intr_priority = 0,
+            .trans_queue_depth = 0,
+            .flags = {
+                .enable_internal_pullup = 1,
+            },
+        };
+        ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
+    }
+
+    static void EnableDsiPhyPower() {
+        static esp_ldo_channel_handle_t phy_pwr_chan = nullptr;
+        esp_ldo_channel_config_t ldo_cfg = {
+            .chan_id = MIPI_DSI_PHY_PWR_LDO_CHAN,
+            .voltage_mv = MIPI_DSI_PHY_PWR_LDO_VOLTAGE_MV,
+        };
+        ESP_ERROR_CHECK(esp_ldo_acquire_channel(&ldo_cfg, &phy_pwr_chan));
+        ESP_LOGI(TAG, "MIPI DSI PHY powered on");
+    }
+
+    static void PulseLcdReset() {
+        gpio_config_t rst = {};
+        rst.pin_bit_mask = 1ULL << PIN_NUM_LCD_RST;
+        rst.mode = GPIO_MODE_OUTPUT;
+        gpio_config(&rst);
+        gpio_set_level(PIN_NUM_LCD_RST, 0);
+        vTaskDelay(pdMS_TO_TICKS(20));
+        gpio_set_level(PIN_NUM_LCD_RST, 1);
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
+
+    // Manual ST7701S bring-up. The registry esp_lcd_st7701 driver leaves this panel black.
+    void InitializeLcd() {
+        EnableDsiPhyPower();
+
+        esp_lcd_dsi_bus_handle_t dsi_bus = nullptr;
+        esp_lcd_dsi_bus_config_t bus_config = {
+            .bus_id = 0,
+            .num_data_lanes = LCD_MIPI_DSI_LANE_NUM,
+            .lane_bit_rate_mbps = LCD_MIPI_DSI_LANE_BITRATE_MBPS,
+        };
+        ESP_ERROR_CHECK(esp_lcd_new_dsi_bus(&bus_config, &dsi_bus));
+
+        esp_lcd_panel_io_handle_t io = nullptr;
+        esp_lcd_dbi_io_config_t dbi_config = {
+            .virtual_channel = 0,
+            .lcd_cmd_bits = 8,
+            .lcd_param_bits = 8,
+        };
+        ESP_ERROR_CHECK(esp_lcd_new_panel_io_dbi(dsi_bus, &dbi_config, &io));
+
+        esp_lcd_dpi_panel_config_t dpi_config = {
+            .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
+            .dpi_clock_freq_mhz = LCD_DPI_CLOCK_MHZ,
+            .in_color_format = LCD_COLOR_FMT_RGB565,
+            .out_color_format = LCD_COLOR_FMT_RGB565,
+            .num_fbs = 1,
+            .video_timing = {
+                .h_size = DISPLAY_WIDTH,
+                .v_size = DISPLAY_HEIGHT,
+                .hsync_pulse_width = 12,
+                .hsync_back_porch = 42,
+                .hsync_front_porch = 42,
+                .vsync_pulse_width = 2,
+                .vsync_back_porch = 8,
+                .vsync_front_porch = 166,
+            },
+        };
+        esp_lcd_panel_handle_t panel = nullptr;
+        ESP_ERROR_CHECK(esp_lcd_new_panel_dpi(dsi_bus, &dpi_config, &panel));
+
+        PulseLcdReset();
+        for (size_t i = 0; i < sizeof(jc4880p443_lcd_init_cmds) / sizeof(jc4880p443_lcd_init_cmds[0]); i++) {
+            const auto& c = jc4880p443_lcd_init_cmds[i];
+            esp_err_t err = esp_lcd_panel_io_tx_param(io, c.cmd, c.len ? c.data : nullptr, c.len);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "LCD init cmd 0x%02X failed: %s", c.cmd, esp_err_to_name(err));
+            }
+            if (c.delay_ms) {
+                vTaskDelay(pdMS_TO_TICKS(c.delay_ms));
+            }
+        }
+        ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
+        ESP_LOGI(TAG, "ST7701S panel up");
+
+        display_ = new MipiLcdDisplay(io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+                                      DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y,
+                                      DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+    }
+
+    void InitializeTouch() {
+        // Pulse GT911 reset (INT left as is), then probe both possible addresses.
+        gpio_config_t rst = {};
+        rst.pin_bit_mask = 1ULL << TOUCH_RST_GPIO;
+        rst.mode = GPIO_MODE_OUTPUT;
+        gpio_config(&rst);
+        gpio_set_level(TOUCH_RST_GPIO, 0);
+        vTaskDelay(pdMS_TO_TICKS(10));
+        gpio_set_level(TOUCH_RST_GPIO, 1);
+        vTaskDelay(pdMS_TO_TICKS(60));
+
+        esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
+        if (i2c_master_probe(i2c_bus_, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS, 100) == ESP_OK) {
+            tp_io_config.dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS;
+        } else if (i2c_master_probe(i2c_bus_, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 100) == ESP_OK) {
+            tp_io_config.dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
+        } else {
+            ESP_LOGE(TAG, "GT911 touch not found on I2C, touch disabled");
+            return;
+        }
+        ESP_LOGI(TAG, "GT911 at 0x%02X", tp_io_config.dev_addr);
+        tp_io_config.scl_speed_hz = 400 * 1000;
+
+        esp_lcd_panel_io_handle_t tp_io = nullptr;
+        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &tp_io_config, &tp_io));
+
+        esp_lcd_touch_config_t tp_cfg = {};
+        tp_cfg.x_max = DISPLAY_WIDTH;
+        tp_cfg.y_max = DISPLAY_HEIGHT;
+        tp_cfg.rst_gpio_num = GPIO_NUM_NC;
+        tp_cfg.int_gpio_num = GPIO_NUM_NC;
+        esp_lcd_touch_handle_t tp = nullptr;
+        if (esp_lcd_touch_new_i2c_gt911(tp_io, &tp_cfg, &tp) != ESP_OK) {
+            ESP_LOGE(TAG, "GT911 init failed, touch disabled");
+            return;
+        }
+        const lvgl_port_touch_cfg_t touch_cfg = {
+            .disp = lv_display_get_default(),
+            .handle = tp,
+        };
+        lvgl_port_add_touch(&touch_cfg);
+    }
+
+    void InitializeButtons() {
+        boot_button_.OnClick([this]() {
+            auto& app = Application::GetInstance();
+            if (app.GetDeviceState() == kDeviceStateStarting) {
+                EnterWifiConfigMode();
+                return;
+            }
+            app.ToggleChatState();
+        });
+    }
+
+public:
+    GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {
+        InitializeI2c();
+        InitializeLcd();
+        InitializeTouch();
+        InitializeButtons();
+        GetBacklight()->RestoreBrightness();
+    }
+
+    virtual AudioCodec* GetAudioCodec() override {
+        static Es8311AudioCodec audio_codec(i2c_bus_, I2C_NUM_1,
+            AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
+            AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS,
+            AUDIO_I2S_GPIO_DOUT, AUDIO_I2S_GPIO_DIN,
+            AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);
+        return &audio_codec;
+    }
+
+    virtual Display* GetDisplay() override {
+        return display_;
+    }
+
+    virtual Backlight* GetBacklight() override {
+        static PwmBacklight backlight(DISPLAY_BACKLIGHT_PIN, DISPLAY_BACKLIGHT_OUTPUT_INVERT, 5000);
+        return &backlight;
+    }
+};
+
+DECLARE_BOARD(GuitionJc4880p443);

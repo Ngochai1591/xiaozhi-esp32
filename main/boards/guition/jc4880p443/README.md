@@ -1,0 +1,32 @@
+# Guition JC4880P443 (4.3", ESP32-P4 + ESP32-C6)
+
+- MCU: ESP32-P4 (JC-ESP32P4-M3 module), 16 MB flash, 32 MB PSRAM
+- Wi-Fi/BT: ESP32-C6 co-processor over SDIO (ESP-Hosted)
+- LCD: 4.3" ST7701S 480x800 MIPI-DSI (2 lanes), manual init (the registry st7701 driver leaves the panel black)
+- Touch: GT911 on I2C (SDA 7 / SCL 8), reset GPIO3
+- Audio: ES8311 codec (mic + DAC) + NS4150 amp, PA enable GPIO11
+
+## Variants
+
+| Build name | Chip |
+|---|---|
+| `guition-jc4880p443` | ESP32-P4 rev < 3 (v1.x engineering silicon, original boards) |
+| `guition-jc4880p443-v3` | ESP32-P4 rev 3.x (SKU 10150002-V3) |
+
+The chip revision is printed in the first lines of the boot log (`chip revision: v1.3` / `v3.x`).
+
+## Build
+
+```bash
+python scripts/build.py guition/jc4880p443 --name guition-jc4880p443-v3
+```
+
+## Known issue: ESP32-C6 firmware
+
+Many boards ship the C6 with ESP-Hosted slave 2.3.0, while this project uses ESP-Hosted 2.12.x
+on the host. If Wi-Fi never connects (association drops / SDIO errors), flash the C6 with a
+matching ESP-Hosted slave image over UART on header JP1 (C6_U0RXD / C6_U0TXD / C6_IO9 / C6_CHIP_PU).
+See https://github.com/ultramcu/guition-jc4880p443c-i-w for the procedure.
+
+Pin map and panel init: https://github.com/ultramcu/guition-jc4880p443c-i-w and
+https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
