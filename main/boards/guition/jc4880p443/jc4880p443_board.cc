@@ -194,6 +194,12 @@ public:
             AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS,
             AUDIO_I2S_GPIO_DOUT, AUDIO_I2S_GPIO_DIN,
             AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR);
+        static bool gain_set = false;
+        if (!gain_set) {
+            // Default ES8311 mic gain (30 dB) is too quiet for the wake word on this board.
+            audio_codec.SetInputGain(AUDIO_INPUT_GAIN_DB);
+            gain_set = true;
+        }
         return &audio_codec;
     }
 
