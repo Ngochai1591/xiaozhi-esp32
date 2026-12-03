@@ -5,6 +5,9 @@
 - LCD: 4.3" ST7701S 480x800 MIPI-DSI (2 lanes), manual init (the registry st7701 driver leaves the panel black)
 - Touch: GT911 on I2C (SDA 7 / SCL 8), reset GPIO3
 - Audio: ES8311 codec (mic + DAC) + NS4150 amp, PA enable GPIO11
+- Camera: OV02C10 (MIPI-CSI, SCCB 0x36), 1288x728 RAW10 1-lane. The sensor is not in esp_cam_sensor, so the
+  driver ships in this folder (see OV02C10_NOTICE.md) and its ISP tuning is added by `main/project_include.cmake`.
+  The tuning is a generic starting point; colours/exposure may need adjusting.
 
 ## Variants
 

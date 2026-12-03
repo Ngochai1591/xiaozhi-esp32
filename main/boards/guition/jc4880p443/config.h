@@ -25,6 +25,9 @@
 
 #define TOUCH_RST_GPIO   GPIO_NUM_3
 
+// OV02C10 camera (MIPI-CSI), SCCB at 0x36 on the shared I2C bus
+#define CAMERA_SCCB_FREQ_HZ (100000)
+
 #define DISPLAY_WIDTH  (480)
 #define DISPLAY_HEIGHT (800)
 #define PIN_NUM_LCD_RST                 GPIO_NUM_5

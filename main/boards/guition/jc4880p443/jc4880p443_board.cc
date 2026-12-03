@@ -5,6 +5,8 @@
 #include "display/lcd_display.h"
 #include "button.h"
 #include "backlight.h"
+#include "esp_video.h"
+#include "esp_video_init.h"
 
 #include <esp_log.h>
 #include <esp_check.h>
@@ -20,6 +22,7 @@
 
 #include "config.h"
 #include "lcd_init_cmds.h"
+#include "ov02c10.h"
 
 #define TAG "JC4880P443"
 
@@ -28,6 +31,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_ = nullptr;
     Button boot_button_;
     LcdDisplay* display_ = nullptr;
+    EspVideo* camera_ = nullptr;
 
     void InitializeI2c() {
         i2c_master_bus_config_t i2c_bus_cfg = {
@@ -168,6 +172,29 @@ private:
         lvgl_port_add_touch(&touch_cfg);
     }
 
+    // OV02C10 on the MIPI-CSI connector. SCCB shares the codec/touch I2C bus; the module has its own
+    // clock, and reset/pwdn are pulled up on the board, so no pins are driven here.
+    void InitializeCamera() {
+        // Pull the board-local OV02C10 driver into the link: its auto-detect entry lives in a linker
+        // section that nothing else references.
+        volatile auto keep_detect = &ov02c10_detect;
+        (void)keep_detect;
+
+        esp_video_init_csi_config_t csi_config = {
+            .sccb_config = {
+                .init_sccb = false,
+                .i2c_handle = i2c_bus_,
+                .freq = CAMERA_SCCB_FREQ_HZ,
+            },
+            .reset_pin = GPIO_NUM_NC,
+            .pwdn_pin = GPIO_NUM_NC,
+        };
+        esp_video_init_config_t video_config = {
+            .csi = &csi_config,
+        };
+        camera_ = new EspVideo(video_config);
+    }
+
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
@@ -184,6 +211,7 @@ public:
         InitializeI2c();
         InitializeLcd();
         InitializeTouch();
+        InitializeCamera();
         InitializeButtons();
         GetBacklight()->RestoreBrightness();
     }
@@ -205,6 +233,10 @@ public:
 
     virtual Display* GetDisplay() override {
         return display_;
+    }
+
+    virtual Camera* GetCamera() override {
+        return camera_;
     }
 
     virtual Backlight* GetBacklight() override {
