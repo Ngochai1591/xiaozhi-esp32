@@ -12,7 +12,23 @@
 #include <cmath>
 #include <cstring>
 
+// Be Vietnam Pro (OFL), full Vietnamese, converted with lv_font_conv (font_bvp_*.c).
+LV_FONT_DECLARE(font_bvp_30);
+LV_FONT_DECLARE(font_bvp_20);
+
 namespace {
+
+// Mutable copies so that characters outside Latin/Vietnamese (CJK, emoji, glyphs
+// the server sends) still fall back to the theme's font.
+lv_font_t g_font_30;
+lv_font_t g_font_20;
+
+void PrepareFonts(const lv_font_t* fallback) {
+    g_font_30 = font_bvp_30;
+    g_font_30.fallback = fallback;
+    g_font_20 = font_bvp_20;
+    g_font_20.fallback = fallback;
+}
 
 constexpr uint32_t kNavy = 0x13304D;
 constexpr uint32_t kBackground = 0xF5F8FB;
@@ -227,10 +243,6 @@ void RobotFaceDisplay::SetupUI() {
     // ---- Speaker line inside the subtitle card -----------------------------
     speaker_label_ = lv_label_create(bottom_bar_);
     lv_obj_move_to_index(speaker_label_, 0);
-    lv_obj_set_style_transform_scale(speaker_label_, 150, 0);  // ~60% of the text font
-    lv_obj_set_style_transform_pivot_x(speaker_label_, 0, 0);
-    lv_obj_set_style_transform_pivot_y(speaker_label_, 0, 0);
-    lv_obj_set_style_margin_bottom(speaker_label_, -10, 0);
     lv_obj_set_style_text_letter_space(speaker_label_, 1, 0);
     lv_label_set_text(speaker_label_, "");
 
@@ -242,15 +254,9 @@ void RobotFaceDisplay::SetupUI() {
 
     // ---- Camera notice at the very bottom (scaled-down text) --------------
     notice_label_ = lv_label_create(screen);
-    lv_label_set_text(notice_label_, "Camera nhận diện - chỉ lưu khi bạn đồng ý");
-    // Laid out 700 px wide (one line at the 30 px font), then drawn at ~65%
-    // around its centre so it fits the 480 px screen. The screen is not
-    // scrollable, so the wider layout box does not make it scroll.
-    lv_obj_set_width(notice_label_, 700);
+    lv_label_set_text(notice_label_, "Có camera nhận diện · chỉ lưu khi bạn đồng ý");
+    lv_obj_set_width(notice_label_, LV_HOR_RES);
     lv_obj_set_style_text_align(notice_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_transform_scale(notice_label_, 166, 0);
-    lv_obj_set_style_transform_pivot_x(notice_label_, 350, 0);
-    lv_obj_set_style_transform_pivot_y(notice_label_, 15, 0);
     lv_obj_align(notice_label_, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     // The stock emoji widget only shows images from an emoji pack (see Tick()).
@@ -267,6 +273,20 @@ void RobotFaceDisplay::SetupUI() {
 void RobotFaceDisplay::ApplyStyle() {
     lv_obj_t* screen = lv_screen_active();
     lv_color_t navy = lv_color_hex(kNavy);
+    {
+        auto theme = static_cast<LvglTheme*>(current_theme_);
+        const lv_font_t* fallback =
+            (theme != nullptr && theme->text_font() != nullptr) ? theme->text_font()->font() : nullptr;
+        PrepareFonts(fallback);
+        lv_obj_set_style_text_font(screen, &g_font_30, 0);
+        for (lv_obj_t* l : {name_label_, clock_label_, status_label_, notification_label_,
+                            chat_message_label_}) {
+            if (l) lv_obj_set_style_text_font(l, &g_font_30, 0);
+        }
+        for (lv_obj_t* l : {speaker_label_, notice_label_}) {
+            if (l) lv_obj_set_style_text_font(l, &g_font_20, 0);
+        }
+    }
     lv_obj_set_style_text_color(screen, navy, 0);
     lv_obj_set_style_bg_color(screen, lv_color_hex(kBackground), 0);
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
@@ -547,8 +567,7 @@ void RobotFaceDisplay::SetStatus(const char* status) {
     }
     std::string ready;
     if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
-        // (The built-in font has no "ẵ", so avoid "sẵn sàng".)
-        ready = robot_name_.empty() ? "Mời bạn hỏi" : robot_name_ + " đang chờ";
+        ready = robot_name_.empty() ? "Sẵn sàng hỗ trợ" : robot_name_ + " sẵn sàng";
         status = ready.c_str();
     } else {
         status = ToVietnamese(status);

@@ -68,3 +68,11 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
   direction). Tunables are in `config.h`; the log line `Presence: detect ... ms,
   face width ...` every 5 s helps tune them.
 
+
+## Font
+
+`font_bvp_30.c` / `font_bvp_20.c` are Be Vietnam Pro Medium (SIL Open Font License
+1.1, © Be Vietnam Pro project authors), converted with `lv_font_conv` (4 bpp) for
+ASCII, Latin-1, typographic quotes/dashes and the full Vietnamese range
+(U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). Other characters fall back to the theme
+font, so server-sent glyphs still work.
