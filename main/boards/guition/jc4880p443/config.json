@@ -9,7 +9,13 @@
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_USE_WECHAT_MESSAGE_STYLE=n",
-                "CONFIG_OTA_URL=\"https://robot.trolyai.io.vn/xiaozhi/ota/\""
+                "CONFIG_OTA_URL=\"https://robot.trolyai.io.vn/xiaozhi/ota/\"",
+                "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y",
+                "CONFIG_LANGUAGE_VI_VN=y",
+                "CONFIG_USE_CUSTOM_WAKE_WORD=y",
+                "CONFIG_CUSTOM_WAKE_WORD=\"ku wang\"",
+                "CONFIG_CUSTOM_WAKE_WORD_DISPLAY=\"Cục Vàng\"",
+                "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20"
             ]
         }
     ]

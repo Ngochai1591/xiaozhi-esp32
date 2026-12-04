@@ -1,0 +1,500 @@
+#include "robot_face_display.h"
+
+#include "application.h"
+#include "assets/lang_config.h"
+
+#include <esp_log.h>
+
+#include <cctype>
+#include <cmath>
+#include <cstring>
+
+namespace {
+
+constexpr uint32_t kNavy = 0x13304D;
+constexpr uint32_t kBackground = 0xF5F8FB;
+constexpr uint32_t kSleepBackground = 0xE4EAF0;
+constexpr uint32_t kCardBorder = 0xDCE4EC;
+constexpr uint32_t kMuted = 0x55687C;
+constexpr uint32_t kAccent = 0x0E7C86;
+constexpr uint32_t kBlush = 0xF7C0B8;
+constexpr uint32_t kGreen = 0x2E9E6A;
+constexpr uint32_t kAmber = 0xD08A1E;
+constexpr uint32_t kGrey = 0x8A99A8;
+constexpr uint32_t kRed = 0xC0392B;
+
+enum class Feeling { kNeutral, kHappy, kConfused, kThinking, kSleepy };
+
+Feeling Classify(const std::string& e) {
+    static const char* happy[] = {"happy", "laughing", "funny", "loving", "winking", "relaxed",
+                                  "delicious", "kissy", "cool", "silly", "confident"};
+    static const char* confused[] = {"sad", "crying", "angry", "confused", "embarrassed",
+                                     "surprised", "shocked"};
+    for (auto s : happy) if (e == s) return Feeling::kHappy;
+    for (auto s : confused) if (e == s) return Feeling::kConfused;
+    if (e == "thinking") return Feeling::kThinking;
+    if (e == "sleepy") return Feeling::kSleepy;
+    return Feeling::kNeutral;
+}
+
+bool IsClock(const char* s) {
+    return s != nullptr && strlen(s) == 5 && isdigit((unsigned char)s[0]) &&
+           isdigit((unsigned char)s[1]) && s[2] == ':' && isdigit((unsigned char)s[3]) &&
+           isdigit((unsigned char)s[4]);
+}
+
+}  // namespace
+
+RobotFaceDisplay::~RobotFaceDisplay() {
+    if (timer_ != nullptr) {
+        DisplayLockGuard lock(this);
+        lv_timer_delete(timer_);
+        timer_ = nullptr;
+    }
+}
+
+lv_obj_t* RobotFaceDisplay::MakeBox(lv_obj_t* parent, int w, int h, uint32_t color, int radius) {
+    lv_obj_t* obj = lv_obj_create(parent);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_set_style_radius(obj, radius, 0);
+    lv_obj_set_style_border_width(obj, 0, 0);
+    lv_obj_set_style_pad_all(obj, 0, 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_set_style_shadow_width(obj, 0, 0);
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+    return obj;
+}
+
+lv_obj_t* RobotFaceDisplay::MakeArc(lv_obj_t* parent, int size, int width, int start, int end) {
+    lv_obj_t* arc = lv_arc_create(parent);
+    lv_obj_set_size(arc, size, size);
+    lv_obj_remove_style(arc, nullptr, LV_PART_KNOB);
+    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(arc, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_all(arc, 0, 0);
+    lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, 0);
+    lv_arc_set_bg_angles(arc, start, end);
+    lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(arc, lv_color_hex(kNavy), LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_INDICATOR);
+    return arc;
+}
+
+void RobotFaceDisplay::SetupUI() {
+    if (setup_ui_called_) {
+        return;
+    }
+    LcdDisplay::SetupUI();  // creates the shared labels (status, subtitle, popups)
+
+    DisplayLockGuard lock(this);
+    lv_obj_t* screen = lv_screen_active();
+
+    // ---- Face -------------------------------------------------------------
+    face_ = lv_obj_create(screen);
+    lv_obj_set_size(face_, LV_HOR_RES, 430);
+    lv_obj_set_style_bg_opa(face_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(face_, 0, 0);
+    lv_obj_set_style_pad_all(face_, 0, 0);
+    lv_obj_remove_flag(face_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(face_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(face_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(face_, 34, 0);
+    lv_obj_align(face_, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_move_to_index(face_, 1);  // just above the background container
+
+    eyes_row_ = lv_obj_create(face_);
+    lv_obj_set_size(eyes_row_, LV_SIZE_CONTENT, 150);
+    lv_obj_set_style_bg_opa(eyes_row_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(eyes_row_, 0, 0);
+    lv_obj_set_style_pad_all(eyes_row_, 0, 0);
+    lv_obj_remove_flag(eyes_row_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_clip_corner(eyes_row_, false, 0);
+    lv_obj_add_flag(eyes_row_, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_flex_flow(eyes_row_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(eyes_row_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(eyes_row_, 76, 0);
+    for (int i = 0; i < 2; i++) {
+        eye_[i] = MakeBox(eyes_row_, 96, 136, kNavy, LV_RADIUS_CIRCLE);
+        eye_hi_[i] = MakeBox(eye_[i], 24, 24, 0xFFFFFF, LV_RADIUS_CIRCLE);
+        lv_obj_set_pos(eye_hi_[i], 20, 20);
+        eye_arc_[i] = MakeArc(eyes_row_, 104, 16, 200, 340);
+        lv_obj_add_flag(eye_arc_[i], LV_OBJ_FLAG_HIDDEN);
+        blush_[i] = MakeBox(eyes_row_, 56, 22, kBlush, LV_RADIUS_CIRCLE);
+        lv_obj_add_flag(blush_[i], LV_OBJ_FLAG_FLOATING);
+        lv_obj_align(blush_[i], i == 0 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, i == 0 ? 6 : -6, 44);
+        lv_obj_add_flag(blush_[i], LV_OBJ_FLAG_HIDDEN);
+    }
+
+    mouth_box_ = lv_obj_create(face_);
+    lv_obj_set_size(mouth_box_, 140, 70);
+    lv_obj_set_style_bg_opa(mouth_box_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(mouth_box_, 0, 0);
+    lv_obj_set_style_pad_all(mouth_box_, 0, 0);
+    lv_obj_remove_flag(mouth_box_, LV_OBJ_FLAG_SCROLLABLE);
+    mouth_smile_ = MakeArc(mouth_box_, 64, 10, 20, 160);
+    lv_obj_align(mouth_smile_, LV_ALIGN_TOP_MID, 0, -32);
+    mouth_big_ = MakeArc(mouth_box_, 120, 12, 15, 165);
+    lv_obj_align(mouth_big_, LV_ALIGN_TOP_MID, 0, -66);
+    mouth_talk_ = MakeBox(mouth_box_, 60, 42, kNavy, LV_RADIUS_CIRCLE);
+    lv_obj_align(mouth_talk_, LV_ALIGN_CENTER, 0, 0);
+    mouth_flat_ = MakeBox(mouth_box_, 48, 10, kNavy, 5);
+    lv_obj_align(mouth_flat_, LV_ALIGN_CENTER, 0, 0);
+    mouth_oh_ = MakeBox(mouth_box_, 28, 28, kNavy, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_opa(mouth_oh_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(mouth_oh_, 8, 0);
+    lv_obj_set_style_border_color(mouth_oh_, lv_color_hex(kNavy), 0);
+    lv_obj_align(mouth_oh_, LV_ALIGN_CENTER, 0, 0);
+
+    bars_row_ = lv_obj_create(face_);
+    lv_obj_set_size(bars_row_, LV_SIZE_CONTENT, 44);
+    lv_obj_set_style_bg_opa(bars_row_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(bars_row_, 0, 0);
+    lv_obj_set_style_pad_all(bars_row_, 0, 0);
+    lv_obj_remove_flag(bars_row_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(bars_row_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(bars_row_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(bars_row_, 8, 0);
+    for (auto& bar : bar_) {
+        bar = MakeBox(bars_row_, 8, 20, kAccent, 4);
+    }
+
+    dots_row_ = lv_obj_create(face_);
+    lv_obj_set_size(dots_row_, LV_SIZE_CONTENT, 20);
+    lv_obj_set_style_bg_opa(dots_row_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(dots_row_, 0, 0);
+    lv_obj_set_style_pad_all(dots_row_, 0, 0);
+    lv_obj_remove_flag(dots_row_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(dots_row_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(dots_row_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(dots_row_, 12, 0);
+    for (auto& dot : dot_) {
+        dot = MakeBox(dots_row_, 14, 14, kNavy, LV_RADIUS_CIRCLE);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        zz_[i] = lv_label_create(face_);
+        lv_label_set_text(zz_[i], i == 0 ? "Z" : "z");
+        lv_obj_set_style_text_color(zz_[i], lv_color_hex(0x6B7D90), 0);
+        lv_obj_add_flag(zz_[i], LV_OBJ_FLAG_FLOATING);
+        lv_obj_align(zz_[i], LV_ALIGN_TOP_RIGHT, i == 0 ? -70 : -110, i == 0 ? 30 : 70);
+    }
+
+    // ---- Status chip (reuses the shared status/notification labels) -------
+    chip_ = lv_obj_create(screen);
+    lv_obj_set_size(chip_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(chip_, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(chip_, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(chip_, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(chip_, 1, 0);
+    lv_obj_set_style_border_color(chip_, lv_color_hex(kCardBorder), 0);
+    lv_obj_set_style_pad_hor(chip_, 18, 0);
+    lv_obj_set_style_pad_ver(chip_, 6, 0);
+    lv_obj_remove_flag(chip_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(chip_, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(chip_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(chip_, 10, 0);
+    lv_obj_align(chip_, LV_ALIGN_TOP_MID, 0, 58);
+    chip_dot_ = MakeBox(chip_, 12, 12, kGreen, LV_RADIUS_CIRCLE);
+    lv_obj_set_parent(status_label_, chip_);
+    lv_obj_set_parent(notification_label_, chip_);
+    lv_obj_set_width(status_label_, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(status_label_, 360, 0);
+    lv_obj_set_width(notification_label_, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(notification_label_, 360, 0);
+    lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+
+    // ---- Clock in the top bar --------------------------------------------
+    lv_obj_t* right_icons = lv_obj_get_parent(battery_label_);
+    clock_label_ = lv_label_create(right_icons);
+    lv_label_set_text(clock_label_, "");
+    lv_obj_set_style_margin_left(clock_label_, 10, 0);
+
+    // ---- Camera notice at the very bottom (scaled-down text) --------------
+    notice_label_ = lv_label_create(screen);
+    lv_label_set_text(notice_label_, "Có camera nhận diện - chỉ lưu khi bạn đồng ý");
+    lv_obj_set_width(notice_label_, 700);
+    lv_obj_set_style_text_align(notice_label_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_transform_scale(notice_label_, 166, 0);  // ~65%
+    lv_obj_set_style_transform_pivot_x(notice_label_, 350, 0);
+    lv_obj_set_style_transform_pivot_y(notice_label_, 15, 0);
+    lv_obj_align(notice_label_, LV_ALIGN_BOTTOM_MID, 0, -6);
+
+    // Keep the stock emoji widget invisible: the face replaces it.
+    lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
+
+    ApplyStyle();
+    ApplyLook(ComputeLook());
+    timer_ = lv_timer_create(TimerCb, 33, this);
+}
+
+void RobotFaceDisplay::ApplyStyle() {
+    lv_obj_t* screen = lv_screen_active();
+    lv_color_t navy = lv_color_hex(kNavy);
+    lv_obj_set_style_text_color(screen, navy, 0);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(kBackground), 0);
+    if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
+    if (top_bar_) lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
+    for (lv_obj_t* l : {network_label_, mute_label_, battery_label_, clock_label_, status_label_,
+                        notification_label_, chat_message_label_}) {
+        if (l) lv_obj_set_style_text_color(l, navy, 0);
+    }
+    if (notice_label_) lv_obj_set_style_text_color(notice_label_, lv_color_hex(kMuted), 0);
+    if (bottom_bar_) {
+        lv_obj_set_width(bottom_bar_, LV_HOR_RES - 40);
+        lv_obj_set_height(bottom_bar_, LV_SIZE_CONTENT);
+        lv_obj_set_style_max_height(bottom_bar_, 260, 0);
+        lv_obj_set_style_bg_color(bottom_bar_, lv_color_white(), 0);
+        lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(bottom_bar_, 1, 0);
+        lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(kCardBorder), 0);
+        lv_obj_set_style_radius(bottom_bar_, 20, 0);
+        lv_obj_set_style_pad_hor(bottom_bar_, 20, 0);
+        lv_obj_set_style_pad_ver(bottom_bar_, 14, 0);
+        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
+    }
+    if (chat_message_label_) {
+        lv_obj_set_width(chat_message_label_, LV_HOR_RES - 82);
+        lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_LEFT, 0);
+    }
+}
+
+RobotFaceDisplay::Look RobotFaceDisplay::ComputeLook() const {
+    auto state = Application::GetInstance().GetDeviceState();
+    Feeling f = Classify(emotion_);
+    Look l;
+    switch (state) {
+        case kDeviceStateListening:
+            l.eyes = Eyes::kWide;
+            l.mouth = Mouth::kFlat;
+            l.bars = true;
+            l.dot_color = kAccent;
+            break;
+        case kDeviceStateConnecting:
+            l.eyes = Eyes::kThinking;
+            l.mouth = Mouth::kOh;
+            l.dots = true;
+            l.dot_color = kAmber;
+            break;
+        case kDeviceStateSpeaking:
+            l.mouth = Mouth::kTalk;
+            l.dot_color = kAccent;
+            l.eyes = f == Feeling::kHappy      ? Eyes::kHappy
+                     : f == Feeling::kConfused ? Eyes::kConfused
+                     : f == Feeling::kThinking ? Eyes::kThinking
+                                               : Eyes::kOpen;
+            l.blush = f == Feeling::kHappy;
+            break;
+        case kDeviceStateFatalError:
+            l.eyes = Eyes::kConfused;
+            l.mouth = Mouth::kFlat;
+            l.dot_color = kRed;
+            break;
+        default:
+            if (f == Feeling::kSleepy) {
+                l.eyes = Eyes::kClosed;
+                l.mouth = Mouth::kSleep;
+                l.zz = true;
+                l.dot_color = kGrey;
+            } else if (f == Feeling::kHappy) {
+                l.eyes = Eyes::kHappy;
+                l.mouth = Mouth::kBigSmile;
+                l.blush = true;
+            } else if (f == Feeling::kConfused) {
+                l.eyes = Eyes::kConfused;
+                l.mouth = Mouth::kFlat;
+                l.dot_color = kAmber;
+            }
+            if (state != kDeviceStateIdle && f != Feeling::kSleepy) {
+                l.dot_color = kGrey;  // starting, Wi-Fi setup, activating, upgrading
+            }
+            break;
+    }
+    return l;
+}
+
+void RobotFaceDisplay::ApplyLook(const Look& l) {
+    look_ = l;
+    look_applied_ = true;
+    blink_start_ms_ = 0;
+
+    bool arc_eyes = l.eyes == Eyes::kHappy;
+    int w[2] = {96, 96}, h[2] = {136, 136}, tx = 0, ty = 0;
+    switch (l.eyes) {
+        case Eyes::kWide: w[0] = w[1] = 104; h[0] = h[1] = 148; break;
+        case Eyes::kThinking: w[0] = w[1] = 92; h[0] = h[1] = 124; tx = 22; ty = -26; break;
+        case Eyes::kConfused: h[1] = 92; break;
+        case Eyes::kClosed: w[0] = w[1] = 100; h[0] = h[1] = 14; ty = 16; break;
+        default: break;
+    }
+    for (int i = 0; i < 2; i++) {
+        eye_h_[i] = h[i];
+        lv_obj_set_size(eye_[i], w[i], h[i]);
+        if (arc_eyes) {
+            lv_obj_add_flag(eye_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(eye_arc_[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(eye_[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(eye_arc_[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        if (l.eyes == Eyes::kClosed) {
+            lv_obj_add_flag(eye_hi_[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(eye_hi_[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        if (l.blush) {
+            lv_obj_remove_flag(blush_[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(blush_[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    lv_obj_set_style_translate_x(eyes_row_, tx, 0);
+    lv_obj_set_style_translate_y(eyes_row_, ty, 0);
+
+    for (lv_obj_t* m : {mouth_smile_, mouth_big_, mouth_talk_, mouth_flat_, mouth_oh_}) {
+        lv_obj_add_flag(m, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_t* mouth = mouth_smile_;
+    switch (l.mouth) {
+        case Mouth::kBigSmile: mouth = mouth_big_; break;
+        case Mouth::kTalk: mouth = mouth_talk_; lv_obj_set_height(mouth_talk_, 42); break;
+        case Mouth::kOh: mouth = mouth_oh_; break;
+        case Mouth::kFlat:
+            mouth = mouth_flat_;
+            lv_obj_set_width(mouth_flat_, l.eyes == Eyes::kWide ? 40 : 52);
+            break;
+        case Mouth::kSleep: mouth = mouth_flat_; lv_obj_set_width(mouth_flat_, 36); break;
+        default: break;
+    }
+    lv_obj_remove_flag(mouth, LV_OBJ_FLAG_HIDDEN);
+
+    auto show = [](lv_obj_t* o, bool on) {
+        if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    };
+    show(bars_row_, l.bars);
+    show(dots_row_, l.dots);
+    show(zz_[0], l.zz);
+    show(zz_[1], l.zz);
+
+    uint32_t bg = l.zz ? kSleepBackground : kBackground;
+    if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_color(chip_dot_, lv_color_hex(l.dot_color), 0);
+}
+
+void RobotFaceDisplay::TimerCb(lv_timer_t* timer) {
+    static_cast<RobotFaceDisplay*>(lv_timer_get_user_data(timer))->Tick();
+}
+
+void RobotFaceDisplay::Tick() {
+    uint32_t now = lv_tick_get();
+    Look l = ComputeLook();
+    if (!look_applied_ || !(l == look_)) {
+        ApplyLook(l);
+    }
+
+    // Blink every 3-6 s while the eyes are open.
+    bool can_blink = look_.eyes == Eyes::kOpen || look_.eyes == Eyes::kWide ||
+                     look_.eyes == Eyes::kConfused;
+    if (can_blink) {
+        if (next_blink_ms_ == 0) next_blink_ms_ = now + 2500;
+        if (blink_start_ms_ == 0 && (int32_t)(now - next_blink_ms_) >= 0) {
+            blink_start_ms_ = now;
+            next_blink_ms_ = now + 3000 + lv_rand(0, 3000);
+        }
+        if (blink_start_ms_ != 0) {
+            constexpr uint32_t kBlinkMs = 180;
+            uint32_t t = now - blink_start_ms_;
+            float k = 0;
+            if (t >= kBlinkMs) {
+                blink_start_ms_ = 0;
+            } else {
+                float x = (float)t / kBlinkMs;
+                k = x < 0.5f ? x * 2 : (1 - x) * 2;
+            }
+            for (int i = 0; i < 2; i++) {
+                int h = (int)(eye_h_[i] * (1.0f - 0.92f * k));
+                if (h < 10) h = 10;
+                lv_obj_set_height(eye_[i], h);
+                if (h < 60) lv_obj_add_flag(eye_hi_[i], LV_OBJ_FLAG_HIDDEN);
+                else lv_obj_remove_flag(eye_hi_[i], LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+    }
+
+    if (look_.mouth == Mouth::kTalk) {
+        lv_obj_set_height(mouth_talk_, 14 + (int)(28 * fabsf(sinf(now / 110.0f))));
+    }
+    if (look_.bars) {
+        for (int i = 0; i < 5; i++) {
+            lv_obj_set_height(bar_[i], 10 + (int)(30 * fabsf(sinf(now / 150.0f + i * 0.8f))));
+        }
+    }
+    if (look_.dots) {
+        for (int i = 0; i < 3; i++) {
+            float s = 0.5f + 0.5f * sinf(now / 220.0f - i * 0.9f);
+            lv_obj_set_style_opa(dot_[i], (lv_opa_t)(50 + 205 * s), 0);
+        }
+    }
+    if (look_.zz) {
+        for (int i = 0; i < 2; i++) {
+            float p = fmodf(now / 2600.0f + i * 0.35f, 1.0f);
+            float o = p < 0.5f ? p * 2 : (1 - p) * 2;
+            lv_obj_set_style_opa(zz_[i], (lv_opa_t)(255 * o), 0);
+            lv_obj_set_style_translate_y(zz_[i], (int)(12 - 36 * p), 0);
+        }
+    }
+}
+
+bool RobotFaceDisplay::SetEmotion(const char* emotion) {
+    DisplayLockGuard lock(this);
+    emotion_ = emotion != nullptr ? emotion : "neutral";
+    return true;
+}
+
+void RobotFaceDisplay::SetStatus(const char* status) {
+    if (IsClock(status)) {
+        DisplayLockGuard lock(this);
+        if (clock_label_ != nullptr) lv_label_set_text(clock_label_, status);
+        return;
+    }
+    if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
+        status = "Sẵn sàng hỗ trợ";
+    }
+    LvglDisplay::SetStatus(status);
+}
+
+void RobotFaceDisplay::SetChatMessage(const char* role, const char* content) {
+    LcdDisplay::SetChatMessage(role, content);
+    DisplayLockGuard lock(this);
+    if (bottom_bar_ != nullptr) {
+        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
+    }
+}
+
+void RobotFaceDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
+    LcdDisplay::SetPreviewImage(std::move(image));
+    DisplayLockGuard lock(this);
+    if (face_ == nullptr || preview_image_ == nullptr) return;
+    // A camera snapshot temporarily replaces the face.
+    if (lv_obj_has_flag(preview_image_, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_remove_flag(face_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(face_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void RobotFaceDisplay::SetTheme(Theme* theme) {
+    LcdDisplay::SetTheme(theme);
+    if (face_ != nullptr) {
+        DisplayLockGuard lock(this);
+        ApplyStyle();
+        look_applied_ = false;
+    }
+}

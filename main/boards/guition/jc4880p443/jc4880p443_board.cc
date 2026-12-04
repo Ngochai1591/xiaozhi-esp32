@@ -3,6 +3,7 @@
 #include "codecs/es8311_audio_codec.h"
 #include "application.h"
 #include "display/lcd_display.h"
+#include "robot_face_display.h"
 #include "button.h"
 #include "backlight.h"
 #include "esp_video.h"
@@ -124,7 +125,7 @@ private:
         ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
         ESP_LOGI(TAG, "ST7701S panel up");
 
-        display_ = new MipiLcdDisplay(io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+        display_ = new RobotFaceDisplay(io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                       DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y,
                                       DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
     }

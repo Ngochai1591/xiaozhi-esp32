@@ -40,3 +40,14 @@ See https://github.com/ultramcu/guition-jc4880p443c-i-w for the procedure.
 
 Pin map and panel init: https://github.com/ultramcu/guition-jc4880p443c-i-w and
 https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
+
+## Robot face and wake word
+
+- `robot_face_display.{h,cc}` replaces the emoji with a drawn face (eyes,
+  mouth, blinking) for a clinic receptionist. The look follows the device
+  state (idle, listening, thinking, speaking) and the LLM emotion.
+- UI language is Vietnamese (`CONFIG_LANGUAGE_VI_VN`).
+- Wake word is the MultiNet custom phrase "Cục Vàng", written in pinyin as
+  `ku wang`. Lower `CONFIG_CUSTOM_WAKE_WORD_THRESHOLD` (default 20) if it is
+  hard to wake, raise it if it wakes by itself. `scripts/build.py` picks the
+  custom wake word when a board sets `CONFIG_USE_CUSTOM_WAKE_WORD=y`.

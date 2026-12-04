@@ -1,0 +1,77 @@
+// Robot-receptionist face for the JC4880P443 (480x800 portrait).
+// Draws two big eyes and a mouth with plain LVGL objects (no image assets),
+// driven by the device state and the LLM emotion. Reuses LcdDisplay's labels
+// (status, subtitle, notification) and restyles them as a light "clinic" theme.
+#pragma once
+
+#include "display/lcd_display.h"
+
+#include <string>
+
+class RobotFaceDisplay : public MipiLcdDisplay {
+public:
+    using MipiLcdDisplay::MipiLcdDisplay;
+    ~RobotFaceDisplay();
+
+    void SetupUI() override;
+    bool SetEmotion(const char* emotion) override;
+    void SetStatus(const char* status) override;
+    void SetChatMessage(const char* role, const char* content) override;
+    void SetPreviewImage(std::unique_ptr<LvglImage> image) override;
+    void SetTheme(Theme* theme) override;
+
+private:
+    enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
+    enum class Mouth { kSmile, kBigSmile, kTalk, kFlat, kOh, kSleep };
+    struct Look {
+        Eyes eyes = Eyes::kOpen;
+        Mouth mouth = Mouth::kSmile;
+        bool blush = false;
+        bool bars = false;
+        bool dots = false;
+        bool zz = false;
+        uint32_t dot_color = 0x2E9E6A;
+        bool operator==(const Look& o) const {
+            return eyes == o.eyes && mouth == o.mouth && blush == o.blush && bars == o.bars &&
+                   dots == o.dots && zz == o.zz && dot_color == o.dot_color;
+        }
+    };
+
+    static void TimerCb(lv_timer_t* timer);
+    void Tick();
+    Look ComputeLook() const;
+    void ApplyLook(const Look& look);
+    void ApplyStyle();
+    lv_obj_t* MakeBox(lv_obj_t* parent, int w, int h, uint32_t color, int radius);
+    lv_obj_t* MakeArc(lv_obj_t* parent, int size, int width, int start, int end);
+
+    lv_obj_t* face_ = nullptr;
+    lv_obj_t* eyes_row_ = nullptr;
+    lv_obj_t* eye_[2] = {};
+    lv_obj_t* eye_hi_[2] = {};
+    lv_obj_t* eye_arc_[2] = {};
+    lv_obj_t* blush_[2] = {};
+    lv_obj_t* mouth_box_ = nullptr;
+    lv_obj_t* mouth_smile_ = nullptr;
+    lv_obj_t* mouth_big_ = nullptr;
+    lv_obj_t* mouth_talk_ = nullptr;
+    lv_obj_t* mouth_flat_ = nullptr;
+    lv_obj_t* mouth_oh_ = nullptr;
+    lv_obj_t* bars_row_ = nullptr;
+    lv_obj_t* bar_[5] = {};
+    lv_obj_t* dots_row_ = nullptr;
+    lv_obj_t* dot_[3] = {};
+    lv_obj_t* zz_[2] = {};
+    lv_obj_t* chip_ = nullptr;
+    lv_obj_t* chip_dot_ = nullptr;
+    lv_obj_t* clock_label_ = nullptr;
+    lv_obj_t* notice_label_ = nullptr;
+    lv_timer_t* timer_ = nullptr;
+
+    std::string emotion_ = "neutral";
+    Look look_;
+    bool look_applied_ = false;
+    int eye_h_[2] = {136, 136};
+    uint32_t next_blink_ms_ = 0;
+    uint32_t blink_start_ms_ = 0;
+};
