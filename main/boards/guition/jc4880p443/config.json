@@ -12,7 +12,8 @@
                 "CONFIG_OTA_URL=\"https://robot.trolyai.io.vn/xiaozhi/ota/\"",
                 "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y",
                 "CONFIG_HUMAN_FACE_DETECT_MODEL_IN_FLASH_RODATA=y",
-                "CONFIG_KEEP_SERVER_CONNECTION=y"
+                "CONFIG_KEEP_SERVER_CONNECTION=y",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/16m_jc4880p443.csv\""
             ]
         }
     ]

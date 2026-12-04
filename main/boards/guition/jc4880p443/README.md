@@ -76,3 +76,11 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
 ASCII, Latin-1, typographic quotes/dashes and the full Vietnamese range
 (U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). Other characters fall back to the theme
 font, so server-sent glyphs still work.
+
+## Partition table
+
+`partitions/v2/16m_jc4880p443.csv`: two 6.1 MB app slots (OTA kept) and a
+3.6 MB assets partition. The app grew past the stock 3.9 MB slots with ESP-DL
+face detection. Default assets are ~2.9 MB, so an emoji pack made in the admin
+theme generator must stay under ~0.7 MB. Switching from the stock table needs a
+full erase before flashing once.
