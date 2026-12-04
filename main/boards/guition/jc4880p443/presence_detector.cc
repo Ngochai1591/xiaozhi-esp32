@@ -11,7 +11,6 @@
 #include <freertos/task.h>
 
 #include "face_detect_wrapper.h"
-#include "linux/videodev2.h"
 
 #define TAG "Presence"
 
