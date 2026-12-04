@@ -11,16 +11,18 @@
 
 ## Variants
 
+Only the rev 3 (V3) variant is built. For an older rev < 3 board, add back a build with
+`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y` and `CONFIG_ESP32P4_REV_MIN_100=y`.
+
 | Build name | Chip |
 |---|---|
-| `guition-jc4880p443` | ESP32-P4 rev < 3 (v1.x engineering silicon, original boards) |
 | `guition-jc4880p443-v3` | ESP32-P4 rev 3.x (SKU 10150002-V3) |
 
 The chip revision is printed in the first lines of the boot log (`chip revision: v1.3` / `v3.x`).
 
 ## Server
 
-Both variants default to the self-hosted server: `CONFIG_OTA_URL=https://robot.trolyai.io.vn/xiaozhi/ota/`
+The build defaults to the self-hosted server: `CONFIG_OTA_URL=https://robot.trolyai.io.vn/xiaozhi/ota/`
 (set in `config.json`). It can still be changed in the Wi-Fi setup page under Advanced.
 
 ## Build

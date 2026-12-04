@@ -4,17 +4,6 @@
     "target": "esp32p4",
     "builds": [
         {
-            "name": "guition-jc4880p443",
-            "sdkconfig_append": [
-                "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
-                "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
-                "CONFIG_USE_WECHAT_MESSAGE_STYLE=n",
-                "CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y",
-                "CONFIG_ESP32P4_REV_MIN_100=y",
-                "CONFIG_OTA_URL=\"https://robot.trolyai.io.vn/xiaozhi/ota/\""
-            ]
-        },
-        {
             "name": "guition-jc4880p443-v3",
             "sdkconfig_append": [
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0",
