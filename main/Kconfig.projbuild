@@ -1062,6 +1062,17 @@ config WAKE_WORD_DETECTION_IN_LISTENING
         which allows interrupting the current conversation.
         When disabled (default), wake word detection is turned off during listening.
 
+config KEEP_SERVER_CONNECTION
+    bool "Keep the WebSocket connection open while idle"
+    default n
+    help
+        Open the WebSocket channel as soon as the device is ready and keep it open
+        while idle (ping every 60 s, reconnect with backoff), so the server and its
+        admin can send MCP commands at any time. No audio is sent while idle.
+        Every conversation gets its own connection: when a conversation ends the
+        channel is closed and a fresh idle channel is opened.
+        Only used with the WebSocket protocol.
+
 config USE_AUDIO_PROCESSOR
     bool "Enable AFE Audio Processing"
     default y

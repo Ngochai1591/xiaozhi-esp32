@@ -160,6 +160,15 @@ private:
     int clock_ticks_ = 0;
     TaskHandle_t activation_task_handle_ = nullptr;
 
+    // CONFIG_KEEP_SERVER_CONNECTION: idle WebSocket channel kept open for server commands.
+    bool keep_channel_open_ = false;
+    bool channel_used_ = false;      // a conversation ran on the current channel
+    bool idle_connecting_ = false;   // errors while opening the idle channel are not shown
+    int64_t next_idle_connect_ms_ = 0;
+    int idle_backoff_ms_ = 2000;
+    int64_t last_keepalive_ms_ = 0;
+    void MaintainIdleChannel();
+
 
     // Event handlers
     void HandleStateChangedEvent();

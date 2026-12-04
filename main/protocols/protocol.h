@@ -71,6 +71,8 @@ public:
     virtual void SendStopListening();
     virtual void SendAbortSpeaking(AbortReason reason);
     virtual void SendMcpMessage(const std::string& message);
+    // Application-level keep-alive while the channel is idle (no-op by default).
+    virtual void SendKeepAlive() {}
 
 protected:
     std::function<void(const cJSON* root)> on_incoming_json_;

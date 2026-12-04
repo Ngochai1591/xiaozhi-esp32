@@ -71,6 +71,8 @@ bool WebsocketProtocol::IsAudioChannelOpened() const {
     return websocket_ != nullptr && websocket_->IsConnected() && !error_occurred_ && !IsTimeout();
 }
 
+void WebsocketProtocol::SendKeepAlive() { SendText("{\"type\":\"ping\"}"); }
+
 void WebsocketProtocol::CloseAudioChannel(bool send_goodbye) {
     (void)send_goodbye;  // Websocket doesn't need to send goodbye message
     websocket_.reset();
@@ -145,6 +147,8 @@ bool WebsocketProtocol::OpenAudioChannel() {
             if (cJSON_IsString(type)) {
                 if (strcmp(type->valuestring, "hello") == 0) {
                     ParseServerHello(root);
+                } else if (strcmp(type->valuestring, "pong") == 0) {
+                    // Reply to SendKeepAlive(); receiving it refreshes last_incoming_time_.
                 } else {
                     if (on_incoming_json_ != nullptr) {
                         on_incoming_json_(root);

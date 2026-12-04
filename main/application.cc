@@ -14,6 +14,7 @@
 
 #include <driver/gpio.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <arpa/inet.h>
 #include <cJSON.h>
 #include <algorithm>
@@ -297,6 +298,7 @@ void Application::Run() {
 
         if (bits & MAIN_EVENT_CLOCK_TICK) {
             clock_ticks_++;
+            MaintainIdleChannel();
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
 
@@ -351,6 +353,11 @@ void Application::HandleNetworkDisconnectedEvent() {
         state == kDeviceStateSpeaking) {
         ESP_LOGI(TAG, "Closing audio channel due to network disconnection");
         protocol_->CloseAudioChannel();
+    } else if (keep_channel_open_ && protocol_ && state == kDeviceStateIdle) {
+        protocol_->CloseAudioChannel();
+        channel_used_ = false;
+        idle_backoff_ms_ = 2000;
+        next_idle_connect_ms_ = esp_timer_get_time() / 1000 + idle_backoff_ms_;
     }
 
     // Update the status bar immediately to show the network state
@@ -578,6 +585,9 @@ void Application::InitializeProtocol() {
         protocol_ = std::make_unique<MqttProtocol>();
     } else if (ota_->HasWebsocketConfig()) {
         protocol_ = std::make_unique<WebsocketProtocol>();
+#ifdef CONFIG_KEEP_SERVER_CONNECTION
+        keep_channel_open_ = true;
+#endif
     } else {
         ESP_LOGW(TAG, "No protocol specified in the OTA config, using MQTT");
         protocol_ = std::make_unique<MqttProtocol>();
@@ -586,6 +596,11 @@ void Application::InitializeProtocol() {
     protocol_->OnConnected([this]() { DismissAlert(); });
 
     protocol_->OnNetworkError([this](const std::string& message) {
+        if (idle_connecting_) {
+            // Background (idle) reconnect: retried with backoff, no alert or sound.
+            ESP_LOGW(TAG, "Idle channel: %s", message.c_str());
+            return;
+        }
         last_error_message_ = message;
         xEventGroupSetBits(event_group_, MAIN_EVENT_ERROR);
     });
@@ -609,6 +624,12 @@ void Application::InitializeProtocol() {
     protocol_->OnAudioChannelClosed([this, &board]() {
         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
         Schedule([this]() {
+            if (keep_channel_open_) {
+                // Server closed the channel (goodbye, silence timeout, restart...):
+                // the next idle channel is a fresh session.
+                channel_used_ = false;
+                next_idle_connect_ms_ = esp_timer_get_time() / 1000 + 1500;
+            }
             auto display = Board::GetInstance().GetDisplay();
             display->SetChatMessage("system", "");
             SetDeviceState(kDeviceStateIdle);
@@ -1045,6 +1066,17 @@ void Application::HandleStateChangedEvent() {
     switch (new_state) {
         case kDeviceStateUnknown:
         case kDeviceStateIdle:
+            if (keep_channel_open_ && channel_used_) {
+                // One connection per conversation: the server keeps the chat history per
+                // connection, so the next visitor must not continue this session.
+                channel_used_ = false;
+                if (protocol_ && protocol_->IsAudioChannelOpened()) {
+                    ESP_LOGI(TAG, "Conversation over, recycling the server channel");
+                    protocol_->CloseAudioChannel();
+                }
+                // Give the server time to tear the old session down.
+                next_idle_connect_ms_ = esp_timer_get_time() / 1000 + 1500;
+            }
             // Keep a just-raised network error visible. SetDeviceState(idle)
             // queues STATE_CHANGED after Alert(), and the idle handler would
             // otherwise wipe the status, emotion, and chat message.
@@ -1058,11 +1090,13 @@ void Application::HandleStateChangedEvent() {
             audio_service_.EnableWakeWordDetection(true);
             break;
         case kDeviceStateConnecting:
+            channel_used_ = true;
             display->SetStatus(Lang::Strings::CONNECTING);
             display->SetEmotion("neutral");
             display->SetChatMessage("system", "");
             break;
         case kDeviceStateListening:
+            channel_used_ = true;
             display->SetStatus(Lang::Strings::LISTENING);
             display->SetEmotion("neutral");
 
@@ -1082,6 +1116,7 @@ void Application::HandleStateChangedEvent() {
             }
             break;
         case kDeviceStateSpeaking:
+            channel_used_ = true;
             display->SetStatus(Lang::Strings::SPEAKING);
 
             if (listening_mode_ != kListeningModeRealtime) {
@@ -1477,4 +1512,37 @@ void Application::ResetProtocol() {
         // Reset protocol
         protocol_.reset();
     });
+}
+
+void Application::MaintainIdleChannel() {
+    // Runs on the main task once a second (CONFIG_KEEP_SERVER_CONNECTION).
+    if (!keep_channel_open_ || !protocol_ || GetDeviceState() != kDeviceStateIdle) {
+        return;
+    }
+    int64_t now = esp_timer_get_time() / 1000;
+    if (protocol_->IsAudioChannelOpened()) {
+        if (now - last_keepalive_ms_ >= 60000) {
+            last_keepalive_ms_ = now;
+            protocol_->SendKeepAlive();
+        }
+        return;
+    }
+    if (now < next_idle_connect_ms_) {
+        return;
+    }
+    ESP_LOGI(TAG, "Opening idle server channel");
+    protocol_->CloseAudioChannel();  // drop a stale/timed-out connection, if any
+    idle_connecting_ = true;
+    bool ok = protocol_->OpenAudioChannel();
+    idle_connecting_ = false;
+    if (ok && GetDeviceState() == kDeviceStateIdle) {
+        channel_used_ = false;
+        idle_backoff_ms_ = 2000;
+        last_keepalive_ms_ = now;
+        ESP_LOGI(TAG, "Idle server channel open");
+    } else if (!ok) {
+        next_idle_connect_ms_ = now + idle_backoff_ms_;
+        ESP_LOGW(TAG, "Idle server channel failed, retry in %d s", idle_backoff_ms_ / 1000);
+        idle_backoff_ms_ = std::min(idle_backoff_ms_ * 2, 60000);
+    }
 }
