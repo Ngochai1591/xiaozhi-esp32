@@ -2,6 +2,7 @@
 
 #include "application.h"
 #include "assets/lang_config.h"
+#include "settings.h"
 
 #include <esp_log.h>
 
@@ -207,6 +208,19 @@ void RobotFaceDisplay::SetupUI() {
     lv_obj_set_style_max_width(notification_label_, 360, 0);
     lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
 
+    // ---- Robot name, centred in the top bar --------------------------------
+    name_label_ = lv_label_create(top_bar_);
+    lv_obj_move_to_index(name_label_, 1);  // between the network icon and the right icons
+    {
+        Settings robot("robot", false);
+#ifdef CONFIG_CUSTOM_WAKE_WORD_DISPLAY
+        robot_name_ = robot.GetString("name", CONFIG_CUSTOM_WAKE_WORD_DISPLAY);
+#else
+        robot_name_ = robot.GetString("name", "");
+#endif
+    }
+    lv_label_set_text(name_label_, robot_name_.c_str());
+
     // ---- Clock in the top bar --------------------------------------------
     lv_obj_t* right_icons = lv_obj_get_parent(battery_label_);
     clock_label_ = lv_label_create(right_icons);
@@ -239,7 +253,7 @@ void RobotFaceDisplay::ApplyStyle() {
     lv_obj_set_style_bg_color(screen, lv_color_hex(kBackground), 0);
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
     if (top_bar_) lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
-    for (lv_obj_t* l : {network_label_, mute_label_, battery_label_, clock_label_, status_label_,
+    for (lv_obj_t* l : {network_label_, name_label_, mute_label_, battery_label_, clock_label_, status_label_,
                         notification_label_, chat_message_label_}) {
         if (l) lv_obj_set_style_text_color(l, navy, 0);
     }
@@ -464,10 +478,20 @@ void RobotFaceDisplay::SetStatus(const char* status) {
         if (clock_label_ != nullptr) lv_label_set_text(clock_label_, status);
         return;
     }
+    std::string ready;
     if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
-        status = "Sẵn sàng hỗ trợ";
+        ready = robot_name_.empty() ? "Sẵn sàng hỗ trợ" : robot_name_ + " sẵn sàng";
+        status = ready.c_str();
     }
     LvglDisplay::SetStatus(status);
+}
+
+void RobotFaceDisplay::SetRobotName(const std::string& name) {
+    DisplayLockGuard lock(this);
+    robot_name_ = name;
+    if (name_label_ != nullptr) {
+        lv_label_set_text(name_label_, name.c_str());
+    }
 }
 
 void RobotFaceDisplay::SetChatMessage(const char* role, const char* content) {

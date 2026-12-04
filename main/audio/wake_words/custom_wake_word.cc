@@ -4,6 +4,7 @@
 #include "assets.h"
 
 #include <esp_log.h>
+#include "settings.h"
 #include <esp_mn_iface.h>
 #include <esp_mn_models.h>
 #include <esp_mn_speech_commands.h>
@@ -97,6 +98,18 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     } else {
         models_ = models_list;
         ParseWakenetModelConfig();
+    }
+
+    // A server can rename the device at runtime (stored in NVS namespace "robot").
+    {
+        Settings robot("robot", false);
+        std::string phrase = robot.GetString("wake_word");
+        if (!phrase.empty()) {
+            std::string text = robot.GetString("wake_text", phrase);
+            commands_.clear();
+            commands_.push_back({phrase, text, "wake"});
+            ESP_LOGI(TAG, "Wake word from settings: %s (%s)", phrase.c_str(), text.c_str());
+        }
     }
 
     if (models_ == nullptr || models_->num == -1) {

@@ -19,6 +19,8 @@ public:
     void SetChatMessage(const char* role, const char* content) override;
     void SetPreviewImage(std::unique_ptr<LvglImage> image) override;
     void SetTheme(Theme* theme) override;
+    // Name shown in the top bar and the idle status chip.
+    void SetRobotName(const std::string& name);
 
 private:
     enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
@@ -65,10 +67,12 @@ private:
     lv_obj_t* chip_ = nullptr;
     lv_obj_t* chip_dot_ = nullptr;
     lv_obj_t* clock_label_ = nullptr;
+    lv_obj_t* name_label_ = nullptr;
     lv_obj_t* notice_label_ = nullptr;
     lv_timer_t* timer_ = nullptr;
 
     std::string emotion_ = "neutral";
+    std::string robot_name_;
     Look look_;
     bool look_applied_ = false;
     int eye_h_[2] = {136, 136};
