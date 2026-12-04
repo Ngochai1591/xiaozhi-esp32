@@ -10,11 +10,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#if __has_include("human_face_detect.hpp")
-#include "human_face_detect.hpp"
+#include "face_detect_wrapper.h"
 #include "linux/videodev2.h"
-#define HAVE_FACE_DETECT 1
-#endif
 
 #define TAG "Presence"
 
@@ -22,16 +19,15 @@ PresenceDetector::PresenceDetector(EspVideo* camera, RobotFaceDisplay* display)
     : camera_(camera), display_(display) {}
 
 bool PresenceDetector::Start() {
-#ifdef HAVE_FACE_DETECT
+    if (!FaceDetectAvailable()) {
+        ESP_LOGW(TAG, "human_face_detect component not available; presence greeting disabled");
+        return false;
+    }
     if (camera_ == nullptr) {
         return false;
     }
     BaseType_t ok = xTaskCreatePinnedToCore(TaskEntry, "presence", 12 * 1024, this, 2, nullptr, 1);
     return ok == pdPASS;
-#else
-    ESP_LOGW(TAG, "human_face_detect component not available; presence greeting disabled");
-    return false;
-#endif
 }
 
 void PresenceDetector::TaskEntry(void* arg) {
@@ -39,29 +35,28 @@ void PresenceDetector::TaskEntry(void* arg) {
     vTaskDelete(nullptr);
 }
 
-#ifdef HAVE_FACE_DETECT
 namespace {
 
-bool ToDlPixType(v4l2_pix_fmt_t fmt, dl::image::pix_type_t& out) {
+bool ToFacePix(v4l2_pix_fmt_t fmt, FacePix& out) {
     switch (fmt) {
         case V4L2_PIX_FMT_YUYV:
         case V4L2_PIX_FMT_YUV422P:  // esp_video reports packed YUYV with this code
-            out = dl::image::DL_IMAGE_PIX_TYPE_YUYV;
+            out = FacePix::kYuyv;
             return true;
         case V4L2_PIX_FMT_UYVY:
-            out = dl::image::DL_IMAGE_PIX_TYPE_UYVY;
+            out = FacePix::kUyvy;
             return true;
         case V4L2_PIX_FMT_RGB565:
-            out = dl::image::DL_IMAGE_PIX_TYPE_RGB565LE;
+            out = FacePix::kRgb565Le;
             return true;
         case V4L2_PIX_FMT_RGB565X:
-            out = dl::image::DL_IMAGE_PIX_TYPE_RGB565BE;
+            out = FacePix::kRgb565Be;
             return true;
         case V4L2_PIX_FMT_RGB24:
-            out = dl::image::DL_IMAGE_PIX_TYPE_RGB888;
+            out = FacePix::kRgb888;
             return true;
         case V4L2_PIX_FMT_GREY:
-            out = dl::image::DL_IMAGE_PIX_TYPE_GRAY;
+            out = FacePix::kGray;
             return true;
         default:
             return false;
@@ -71,11 +66,8 @@ bool ToDlPixType(v4l2_pix_fmt_t fmt, dl::image::pix_type_t& out) {
 int64_t NowMs() { return esp_timer_get_time() / 1000; }
 
 }  // namespace
-#endif
 
 void PresenceDetector::Loop() {
-#ifdef HAVE_FACE_DETECT
-    auto* detector = new HumanFaceDetect();
     auto& app = Application::GetInstance();
 
     bool present = false;   // someone is (or was just) in front of the robot
@@ -97,28 +89,20 @@ void PresenceDetector::Loop() {
         int64_t t0 = NowMs();
         camera_->GrabFrame([&](const uint8_t* data, size_t len, uint16_t w, uint16_t h,
                                v4l2_pix_fmt_t fmt) {
-            dl::image::pix_type_t pix;
-            if (!ToDlPixType(fmt, pix)) {
+            FacePix pix;
+            if (!ToFacePix(fmt, pix)) {
                 if (!warned_format) {
                     ESP_LOGW(TAG, "unsupported camera format 0x%08lx", (unsigned long)fmt);
                     warned_format = true;
                 }
                 return;
             }
-            dl::image::img_t img = {.data = const_cast<uint8_t*>(data),
-                                    .width = w,
-                                    .height = h,
-                                    .pix_type = pix};
-            auto& results = detector->run(img);
-            for (const auto& r : results) {
-                if (r.box.size() < 4 || r.score < PRESENCE_MIN_SCORE) continue;
-                float bw = (float)(r.box[2] - r.box[0]) / w;
-                if (bw > size) {
-                    size = bw;
-                    score = r.score;
-                    cx = (r.box[0] + r.box[2]) / 2.0f / w;
-                    cy = (r.box[1] + r.box[3]) / 2.0f / h;
-                }
+            FaceBox face;
+            if (FaceDetectLargest(data, w, h, pix, PRESENCE_MIN_SCORE, face)) {
+                size = face.width;
+                score = face.score;
+                cx = face.cx;
+                cy = face.cy;
             }
             found = size >= PRESENCE_MIN_FACE_WIDTH;
         });
@@ -164,5 +148,4 @@ void PresenceDetector::Loop() {
             greeted = true;
         }
     }
-#endif
 }
