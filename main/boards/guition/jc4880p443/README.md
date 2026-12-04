@@ -71,12 +71,13 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
 
 ## Font
 
-`font_bvp_30.c` / `font_bvp_20.c` are Be Vietnam Pro Medium (SIL Open Font License
+`font_bvp_30.c` is Be Vietnam Pro Medium (SIL Open Font License
 1.1, © Be Vietnam Pro project authors), converted with `lv_font_conv` (4 bpp, `--no-compress`: this build has
 LV_USE_FONT_COMPRESSED off, compressed glyphs would draw nothing) for
 ASCII, Latin-1, typographic quotes/dashes and the full Vietnamese range
-(U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). Other characters fall back to the theme
-font, so server-sent glyphs still work.
+(U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). It is a *fallback* of the stock theme font:
+the stock font draws everything it has, Be Vietnam Pro fills in the Vietnamese
+letters it lacks (e.g. "ẵ").
 
 ## Partition table
 
