@@ -331,7 +331,7 @@ void RobotFaceDisplay::TopBarEvent(lv_event_t* e) {
         if (!self->press_fired_ && lv_tick_elaps(self->press_start_ms_) >= 3000) {
             self->press_fired_ = true;
             ESP_LOGI("RobotFace", "opening the settings panel");
-            self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), 0));
+            self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
         }
     }
 }
