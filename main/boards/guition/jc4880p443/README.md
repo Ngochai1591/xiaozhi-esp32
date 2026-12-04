@@ -87,3 +87,10 @@ with ESP-DL face detection. The default assets carry only the wake word model
 (no CJK "common" font, `DEFAULT_ASSETS_SKIP_TEXT_FONT` in main/CMakeLists.txt),
 so an emoji pack made in the admin theme generator has ~2.4 MB of room; choose
 no extra font there. Switching from the stock table needs a full erase once.
+
+## Online assets flash
+
+The admin's "Flash online" stores a download URL (`self.assets.set_download_url`) and
+reboots the board; after Wi-Fi comes up the board downloads `assets.bin` into the assets
+partition. If a download is interrupted the partition is left invalid; the next pending
+URL still downloads and repairs it (see `Application::CheckAssetsVersion`).
