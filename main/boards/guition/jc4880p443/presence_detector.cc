@@ -72,7 +72,7 @@ void PresenceDetector::Loop() {
     bool present = false;   // someone is (or was just) in front of the robot
     bool greeted = false;   // greeting already started for this visit
     int64_t first_seen = 0, last_seen = 0, last_log = 0;
-    int64_t listening_since = 0, last_activity = 0;
+    int64_t listening_since = 0, last_activity = 0, last_face = 0, last_listen_log = 0;
     bool warned_format = false;
 
     while (true) {
@@ -149,12 +149,26 @@ void PresenceDetector::Loop() {
             if (listening_since == 0) {
                 listening_since = now;
                 last_activity = now;
+                last_face = now;
             }
-            if (found || app.IsVoiceDetected()) {
+            bool voice = app.IsVoiceDetected();
+            if (found) {
+                last_face = now;
+            }
+            if (found || voice) {
                 last_activity = now;
             }
-            if (now - last_activity > PRESENCE_ABANDON_MS) {
-                ESP_LOGI(TAG, "nobody in front of the robot, ending the conversation");
+            if (now - last_listen_log > 3000) {
+                last_listen_log = now;
+                ESP_LOGI(TAG, "listening: face %lld ms ago, voice=%d", now - last_face, voice);
+            }
+            // The VAD flag only changes on edges, so background noise can keep it "on" for
+            // good. Nobody in view for PRESENCE_ABANDON_HARD_MS ends the chat even then.
+            bool quiet_and_gone = now - last_activity > PRESENCE_ABANDON_MS;
+            bool gone_too_long = now - last_face > PRESENCE_ABANDON_HARD_MS;
+            if (quiet_and_gone || gone_too_long) {
+                ESP_LOGI(TAG, "nobody in front of the robot (%s), ending the conversation",
+                         quiet_and_gone ? "quiet" : "no face");
                 listening_since = 0;
                 // Re-check on the main task: toggling from idle would start a new chat.
                 app.Schedule([&app]() {

@@ -55,7 +55,8 @@
 #define PRESENCE_MIN_FACE_WIDTH 0.07f   // face width / frame width; ~1.2 m away
 #define PRESENCE_DWELL_MS 1000          // must stay this long before the greeting
 #define PRESENCE_LEAVE_MS 30000         // gone this long = a new visit next time
-#define PRESENCE_ABANDON_MS 10000       // listening, nobody in view and no voice: end the chat
+#define PRESENCE_ABANDON_MS 8000        // listening, nobody in view and no voice: end the chat
+#define PRESENCE_ABANDON_HARD_MS 20000  // listening, nobody in view (even with noise): end the chat
 #define PRESENCE_MIRROR_X 0             // 1 if the eyes look the wrong way
 #define PRESENCE_VISITOR_TEXT "[Có khách vừa tới trước quầy lễ tân]"
 
