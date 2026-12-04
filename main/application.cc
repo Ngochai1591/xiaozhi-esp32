@@ -430,8 +430,14 @@ void Application::CheckAssetsVersion() {
     auto& assets = Assets::GetInstance();
 
     if (!assets.partition_valid()) {
-        ESP_LOGW(TAG, "Assets partition is disabled for board %s", BOARD_NAME);
-        return;
+        // An empty or broken partition (e.g. an interrupted download) must still accept a
+        // pending download: that download is what repairs it.
+        Settings pending("assets", false);
+        if (!assets.has_partition() || pending.GetString("download_url").empty()) {
+            ESP_LOGW(TAG, "Assets partition is disabled for board %s", BOARD_NAME);
+            return;
+        }
+        ESP_LOGW(TAG, "Assets partition is empty or invalid, downloading the pending assets");
     }
 
     Settings settings("assets", true);

@@ -42,6 +42,9 @@ public:
     bool GetAssetData(const std::string& name, void*& ptr, size_t& size);
 
     inline bool partition_valid() const { return partition_valid_; }
+    // The assets partition exists in the partition table (its content may still be empty or
+    // invalid, e.g. after an interrupted download).
+    inline bool has_partition() const { return partition_ != nullptr; }
     inline std::string default_assets_url() const { return default_assets_url_; }
     inline TextFontCapability text_font_capability() const { return text_font_capability_; }
 
