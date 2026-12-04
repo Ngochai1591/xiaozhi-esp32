@@ -353,15 +353,6 @@ def _wake_word_sdkconfig_options(
         options.append("CONFIG_WAKE_WORD_DISABLED=y")
         return normalized, options, ["CONFIG_WAKE_WORD_DISABLED"]
 
-    if normalized == "custom":
-        # MultiNet phrase wake word; the phrase itself comes from the board's
-        # CONFIG_CUSTOM_WAKE_WORD* options.
-        if target not in _AFE_WAKE_WORD_TARGETS:
-            raise ValueError(f"Custom wake word is not supported for target {target}")
-        symbols = ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_CN_MULTINET7_QUANT"]
-        options.extend(f"{symbol}=y" for symbol in symbols)
-        return normalized, options, symbols
-
     if target not in _ESP_WAKE_WORD_TARGETS | _AFE_WAKE_WORD_TARGETS:
         raise ValueError(f"Wake-word selection is not supported for target {target}")
     if not _WAKE_WORD_MODEL_PATTERN.fullmatch(normalized):
@@ -1646,12 +1637,6 @@ def build_board(
         ]
         build_option_sdkconfig: list[str] = []
         selected_build_options: Optional[dict[str, object]] = None
-        if language is None:
-            # A board may pin its UI/voice-prompt language in sdkconfig_append.
-            for item in build_sdkconfig_append:
-                match = re.fullmatch(r"CONFIG_LANGUAGE_([A-Z]{2})_([A-Z]{2})=y", item.strip())
-                if match:
-                    language = f"{match.group(1).lower()}-{match.group(2)}"
         selected_language, option = _language_sdkconfig_option(
             _DEFAULT_LANGUAGE if language is None else language
         )
@@ -1661,9 +1646,6 @@ def build_board(
         )
         wake_word_supported = _board_supports_wake_word(target, sdkconfig_append)
         requested_wake_word = wake_word
-        board_assignments = _sdkconfig_assignments(build_sdkconfig_append)
-        if requested_wake_word is None and board_assignments.get("CONFIG_USE_CUSTOM_WAKE_WORD") == "y":
-            requested_wake_word = "custom"
         if requested_wake_word is None:
             requested_wake_word = "disabled"
             if wake_word_supported:

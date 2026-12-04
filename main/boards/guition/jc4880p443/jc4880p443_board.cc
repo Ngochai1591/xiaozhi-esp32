@@ -211,13 +211,13 @@ private:
 
 public:
 
-    // The server sets the robot's name (and the wake phrase) from the admin's
-    // agent settings. The name applies at once; a new wake phrase is loaded by
-    // the speech model at boot, so the board restarts when it changes.
+    // The server sets the robot's display name from the admin's agent name.
+    // `wake_word` is accepted for compatibility with the server and ignored:
+    // this build uses the stock WakeNet wake word.
     void InitializeTools() {
         auto& mcp_server = McpServer::GetInstance();
         mcp_server.AddTool("self.robot.set_identity",
-            "Set the robot's display name and wake phrase. Called by the server; "
+            "Set the robot's display name. Called by the server; "
             "do not call it during a conversation.",
             PropertyList({
                 Property("name", kPropertyTypeString),
@@ -225,41 +225,15 @@ public:
             }),
             [this](const PropertyList& properties) -> ReturnValue {
                 std::string name = properties["name"].value<std::string>();
-                std::string wake = properties["wake_word"].value<std::string>();
                 if (name.empty() || name.size() > 64) {
                     return "{\"success\": false, \"message\": \"name must be 1-64 bytes\"}";
                 }
-                for (char c : wake) {
-                    if (!((c >= 'a' && c <= 'z') || c == ' ')) {
-                        return "{\"success\": false, \"message\": "
-                               "\"wake_word must be lowercase pinyin syllables separated by spaces\"}";
-                    }
-                }
-                if (wake.size() > 64) {
-                    return "{\"success\": false, \"message\": \"wake_word too long\"}";
-                }
-                bool restart = false;
                 {
                     Settings robot("robot", true);
-                    if (!wake.empty() && (wake != robot.GetString("wake_word") ||
-                                          name != robot.GetString("wake_text"))) {
-                        robot.SetString("wake_word", wake);
-                        robot.SetString("wake_text", name);
-                        restart = true;
-                    }
                     robot.SetString("name", name);
                 }
                 if (display_ != nullptr) {
                     display_->SetRobotName(name);
-                }
-                if (restart) {
-                    ESP_LOGI(TAG, "Wake phrase changed to '%s', restarting", wake.c_str());
-                    xTaskCreate([](void*) {
-                        vTaskDelay(pdMS_TO_TICKS(3000));  // let the reply reach the server
-                        Application::GetInstance().Reboot();
-                        vTaskDelete(nullptr);
-                    }, "robot_reboot", 3072, nullptr, 5, nullptr);
-                    return "{\"success\": true, \"restart\": true}";
                 }
                 return "{\"success\": true, \"restart\": false}";
             });

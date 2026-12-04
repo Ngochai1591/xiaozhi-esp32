@@ -16,6 +16,8 @@ public:
     void SetupUI() override;
     bool SetEmotion(const char* emotion) override;
     void SetStatus(const char* status) override;
+    using LvglDisplay::ShowNotification;
+    void ShowNotification(const char* notification, int duration_ms = 3000) override;
     void SetChatMessage(const char* role, const char* content) override;
     void SetPreviewImage(std::unique_ptr<LvglImage> image) override;
     void SetTheme(Theme* theme) override;
@@ -76,6 +78,7 @@ private:
     std::string robot_name_;
     std::string last_role_;
     void UpdateSpeakerLabel();
+    static const char* ToVietnamese(const char* text);
     Look look_;
     bool look_applied_ = false;
     int eye_h_[2] = {136, 136};

@@ -3,6 +3,7 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "settings.h"
+#include "config.h"
 
 #include <esp_log.h>
 
@@ -213,11 +214,7 @@ void RobotFaceDisplay::SetupUI() {
     lv_obj_move_to_index(name_label_, 1);  // between the network icon and the right icons
     {
         Settings robot("robot", false);
-#ifdef CONFIG_CUSTOM_WAKE_WORD_DISPLAY
-        robot_name_ = robot.GetString("name", CONFIG_CUSTOM_WAKE_WORD_DISPLAY);
-#else
-        robot_name_ = robot.GetString("name", "");
-#endif
+        robot_name_ = robot.GetString("name", ROBOT_DEFAULT_NAME);
     }
     lv_label_set_text(name_label_, robot_name_.c_str());
 
@@ -500,8 +497,48 @@ void RobotFaceDisplay::SetStatus(const char* status) {
     if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
         ready = robot_name_.empty() ? "Sẵn sàng hỗ trợ" : robot_name_ + " sẵn sàng";
         status = ready.c_str();
+    } else {
+        status = ToVietnamese(status);
     }
     LvglDisplay::SetStatus(status);
+}
+
+void RobotFaceDisplay::ShowNotification(const char* notification, int duration_ms) {
+    LvglDisplay::ShowNotification(ToVietnamese(notification), duration_ms);
+}
+
+// The firmware's UI language is chosen at build time (English in CI), so the
+// receptionist face translates the common status lines itself.
+const char* RobotFaceDisplay::ToVietnamese(const char* text) {
+    if (text == nullptr) return text;
+    static const struct { const char* from; const char* to; } kTable[] = {
+        {Lang::Strings::CONNECTING, "Đang kết nối..."},
+        {Lang::Strings::LISTENING, "Đang nghe..."},
+        {Lang::Strings::SPEAKING, "Đang trả lời..."},
+        {Lang::Strings::LOADING_PROTOCOL, "Đang đăng nhập..."},
+        {Lang::Strings::INITIALIZING, "Đang khởi động..."},
+        {Lang::Strings::CHECKING_NEW_VERSION, "Đang kiểm tra cập nhật..."},
+        {Lang::Strings::REGISTERING_NETWORK, "Đang chờ mạng..."},
+        {Lang::Strings::ACTIVATION, "Kích hoạt"},
+        {Lang::Strings::UPGRADING, "Đang cập nhật..."},
+        {Lang::Strings::UPGRADE_FAILED, "Cập nhật thất bại"},
+        {Lang::Strings::SCANNING_WIFI, "Đang quét Wi-Fi..."},
+        {Lang::Strings::WIFI_CONFIG_MODE, "Cài đặt Wi-Fi"},
+        {Lang::Strings::ENTERING_WIFI_CONFIG_MODE, "Đang vào cài đặt Wi-Fi..."},
+        {Lang::Strings::CONNECTION_SUCCESSFUL, "Kết nối thành công"},
+        {Lang::Strings::SERVER_NOT_FOUND, "Đang tìm máy chủ"},
+        {Lang::Strings::SERVER_NOT_CONNECTED, "Chưa kết nối được máy chủ"},
+        {Lang::Strings::SERVER_TIMEOUT, "Máy chủ phản hồi chậm"},
+        {Lang::Strings::SERVER_ERROR, "Gửi thất bại, kiểm tra mạng"},
+        {Lang::Strings::LOADING_ASSETS, "Đang tải tài nguyên..."},
+        {Lang::Strings::PLEASE_WAIT, "Vui lòng đợi..."},
+        {Lang::Strings::MUTED, "Đã tắt tiếng"},
+        {Lang::Strings::MAX_VOLUME, "Âm lượng tối đa"},
+    };
+    for (const auto& row : kTable) {
+        if (strcmp(text, row.from) == 0) return row.to;
+    }
+    return text;
 }
 
 void RobotFaceDisplay::SetRobotName(const std::string& name) {

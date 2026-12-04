@@ -46,4 +46,7 @@
 #define DISPLAY_OFFSET_X 0
 #define DISPLAY_OFFSET_Y 0
 
+// Robot name until the server sends one (admin agent name)
+#define ROBOT_DEFAULT_NAME "Cục Vàng"
+
 #endif // _BOARD_CONFIG_H_
