@@ -149,6 +149,7 @@ class StartupAssetsTests(unittest.TestCase):
             public:
                 static Assets& GetInstance() { static Assets assets; return assets; }
                 bool partition_valid() { return valid_partition; }
+                bool has_partition() { return true; }
                 bool Apply() {
                     assert(ui_ready && audio_ready);
                     operations.push_back("apply");
@@ -182,9 +183,10 @@ class StartupAssetsTests(unittest.TestCase):
             int main(int argc, char** argv) {
                 assert(argc == 2);
                 std::string mode = argv[1];
-                pending_update = mode == "update" || mode == "failed-update";
+                pending_update = mode == "update" || mode == "failed-update" || mode == "broken-update";
                 download_url = pending_update ? "https://example.test/assets.bin" : "";
-                valid_partition = mode != "missing-assets";
+                // broken-update: an interrupted download left the partition invalid.
+                valid_partition = mode != "missing-assets" && mode != "broken-update";
                 download_success = mode != "failed-update";
                 Application app;
                 app.Initialize();
@@ -229,6 +231,9 @@ class StartupAssetsTests(unittest.TestCase):
 
     def test_missing_assets_do_not_prevent_network_startup(self):
         self.run_scenario("missing-assets")
+
+    def test_pending_update_repairs_an_invalid_partition(self):
+        self.run_scenario("broken-update")
 
     def run_scenario(self, name):
         result = subprocess.run([str(self.executable), name], capture_output=True, text=True)
