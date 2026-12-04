@@ -94,3 +94,16 @@ The admin's "Flash online" stores a download URL (`self.assets.set_download_url`
 reboots the board; after Wi-Fi comes up the board downloads `assets.bin` into the assets
 partition. If a download is interrupted the partition is left invalid; the next pending
 URL still downloads and repairs it (see `Application::CheckAssetsVersion`).
+
+## Settings panel and on-screen log
+
+- Hold the top bar (robot name / clock) for 3 seconds to open **Cài đặt**: volume,
+  brightness (10–100), Wi-Fi name / signal / IP, **Hiện log**, and **Đổi Wi-Fi**
+  (tap twice: the board drops the current network and starts Wi-Fi setup).
+  The panel closes after 45 s without a touch.
+- **Hiện log** replaces the face with the live ESP log (last ~48 lines, newest at
+  the bottom). It is remembered across reboots (NVS `robot/show_logs`). The serial
+  console still gets every line.
+- The admin can toggle it with the user-only MCP tool
+  `self.screen.show_logs {"enabled": true|false}`. Volume and brightness also use
+  the stock tools `self.audio_speaker.set_volume` and `self.screen.set_brightness`.

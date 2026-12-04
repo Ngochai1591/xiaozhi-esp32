@@ -1,0 +1,214 @@
+#include "settings_panel.h"
+
+#include "board.h"
+#include "audio_codec.h"
+#include "backlight.h"
+
+#include <wifi_manager.h>
+
+#include <string>
+
+namespace {
+
+constexpr uint32_t kNavy = 0x1F2A44;
+constexpr uint32_t kMuted = 0x6B7D90;
+constexpr uint32_t kAccent = 0x2F80ED;
+constexpr uint32_t kWarn = 0xE8833A;
+constexpr uint32_t kAutoCloseMs = 45000;
+
+lv_obj_t* PlainBox(lv_obj_t* parent) {
+    lv_obj_t* o = lv_obj_create(parent);
+    lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(o, 0, 0);
+    lv_obj_set_style_pad_all(o, 0, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+}  // namespace
+
+lv_obj_t* SettingsPanel::MakeRow(lv_obj_t* parent) {
+    lv_obj_t* row = PlainBox(parent);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    return row;
+}
+
+lv_obj_t* SettingsPanel::MakeButton(lv_obj_t* parent, const char* text, uint32_t color,
+                                    lv_event_cb_t cb) {
+    lv_obj_t* btn = lv_button_create(parent);
+    lv_obj_set_size(btn, lv_pct(100), 64);
+    lv_obj_set_style_radius(btn, 16, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(color), 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, this);
+    lv_obj_t* label = lv_label_create(btn);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_color(label, lv_color_white(), 0);
+    lv_obj_center(label);
+    return label;
+}
+
+void SettingsPanel::Open(const lv_font_t* font) {
+    if (root_ != nullptr) {
+        return;
+    }
+    auto& board = Board::GetInstance();
+
+    // Dimmed backdrop that swallows touches meant for the face behind it.
+    root_ = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(root_, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_style_bg_color(root_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(root_, LV_OPA_50, 0);
+    lv_obj_set_style_border_width(root_, 0, 0);
+    lv_obj_set_style_radius(root_, 0, 0);
+    lv_obj_remove_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(root_, LV_OBJ_FLAG_CLICKABLE);
+    if (font != nullptr) {
+        lv_obj_set_style_text_font(root_, font, 0);
+    }
+    lv_obj_set_style_text_color(root_, lv_color_hex(kNavy), 0);
+
+    lv_obj_t* card = lv_obj_create(root_);
+    lv_obj_set_width(card, LV_HOR_RES - 40);
+    lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_set_style_bg_color(card, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_set_style_pad_all(card, 24, 0);
+    lv_obj_set_style_pad_row(card, 16, 0);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_center(card);
+
+    lv_obj_t* title = lv_label_create(card);
+    lv_label_set_text(title, "Cài đặt");
+
+    // Volume
+    lv_obj_t* row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Âm lượng");
+    volume_value_ = lv_label_create(row);
+    lv_obj_set_style_text_color(volume_value_, lv_color_hex(kMuted), 0);
+    int volume = 70;
+    if (auto* codec = board.GetAudioCodec()) volume = codec->output_volume();
+    lv_label_set_text_fmt(volume_value_, "%d", volume);
+    lv_obj_t* slider = lv_slider_create(card);
+    lv_obj_set_width(slider, lv_pct(100));
+    lv_slider_set_range(slider, 0, 100);
+    lv_slider_set_value(slider, volume, LV_ANIM_OFF);
+    lv_obj_add_event_cb(slider, OnVolume, LV_EVENT_VALUE_CHANGED, this);
+
+    // Brightness
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Độ sáng");
+    brightness_value_ = lv_label_create(row);
+    lv_obj_set_style_text_color(brightness_value_, lv_color_hex(kMuted), 0);
+    int brightness = 80;
+    if (auto* backlight = board.GetBacklight()) brightness = backlight->brightness();
+    lv_label_set_text_fmt(brightness_value_, "%d", brightness);
+    slider = lv_slider_create(card);
+    lv_obj_set_width(slider, lv_pct(100));
+    lv_slider_set_range(slider, 10, 100);  // never fully dark: staff could not find it
+    lv_slider_set_value(slider, brightness, LV_ANIM_OFF);
+    lv_obj_add_event_cb(slider, OnBrightness, LV_EVENT_VALUE_CHANGED, this);
+
+    // On-screen log
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Hiện log");
+    lv_obj_t* sw = lv_switch_create(row);
+    lv_obj_set_size(sw, 80, 44);
+    if (cb_.get_show_logs && cb_.get_show_logs()) lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw, OnLogs, LV_EVENT_VALUE_CHANGED, this);
+
+    // Wi-Fi
+    wifi_label_ = lv_label_create(card);
+    lv_obj_set_width(wifi_label_, lv_pct(100));
+    lv_label_set_long_mode(wifi_label_, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(wifi_label_, lv_color_hex(kMuted), 0);
+    UpdateWifiInfo();
+    wifi_armed_ = false;
+    wifi_button_label_ = MakeButton(card, "Đổi Wi-Fi", kWarn, OnWifi);
+
+    MakeButton(card, "Đóng", kAccent, OnClose);
+}
+
+void SettingsPanel::Close() {
+    if (root_ == nullptr) {
+        return;
+    }
+    lv_obj_delete_async(root_);  // may be called from a button inside it
+    root_ = nullptr;
+    volume_value_ = brightness_value_ = wifi_label_ = wifi_button_label_ = nullptr;
+    wifi_armed_ = false;
+}
+
+void SettingsPanel::Tick() {
+    if (root_ == nullptr) {
+        return;
+    }
+    uint32_t now = lv_tick_get();
+    if (lv_display_get_inactive_time(nullptr) > kAutoCloseMs) {
+        Close();
+        return;
+    }
+    if (wifi_armed_ && now - wifi_armed_ms_ > 5000) {
+        wifi_armed_ = false;
+        lv_label_set_text(wifi_button_label_, "Đổi Wi-Fi");
+    }
+    if (now - last_wifi_update_ms_ > 3000) {
+        UpdateWifiInfo();
+    }
+}
+
+void SettingsPanel::UpdateWifiInfo() {
+    last_wifi_update_ms_ = lv_tick_get();
+    auto& wifi = WifiManager::GetInstance();
+    std::string text;
+    if (wifi.IsConnected()) {
+        text = "Wi-Fi: " + wifi.GetSsid() + "\n" + std::to_string(wifi.GetRssi()) +
+               " dBm · " + wifi.GetIpAddress();
+    } else {
+        text = "Wi-Fi: chưa kết nối";
+    }
+    lv_label_set_text(wifi_label_, text.c_str());
+}
+
+void SettingsPanel::OnVolume(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    int v = lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
+    if (auto* codec = Board::GetInstance().GetAudioCodec()) codec->SetOutputVolume(v);
+    lv_label_set_text_fmt(self->volume_value_, "%d", v);
+}
+
+void SettingsPanel::OnBrightness(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    int v = lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
+    if (auto* backlight = Board::GetInstance().GetBacklight()) backlight->SetBrightness(v, true);
+    lv_label_set_text_fmt(self->brightness_value_, "%d", v);
+}
+
+void SettingsPanel::OnLogs(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    bool on = lv_obj_has_state(static_cast<lv_obj_t*>(lv_event_get_target(e)), LV_STATE_CHECKED);
+    if (self->cb_.set_show_logs) self->cb_.set_show_logs(on);
+}
+
+void SettingsPanel::OnWifi(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    if (!self->wifi_armed_) {
+        self->wifi_armed_ = true;
+        self->wifi_armed_ms_ = lv_tick_get();
+        lv_label_set_text(self->wifi_button_label_, "Bấm lần nữa để đổi");
+        return;
+    }
+    auto reset = self->cb_.reset_wifi;
+    self->Close();
+    if (reset) reset();
+}
+
+void SettingsPanel::OnClose(lv_event_t* e) {
+    static_cast<SettingsPanel*>(lv_event_get_user_data(e))->Close();
+}

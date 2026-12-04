@@ -6,7 +6,11 @@
 
 #include "display/lcd_display.h"
 
+#include "settings_panel.h"
+
 #include <atomic>
+#include <functional>
+#include <memory>
 #include <string>
 
 class RobotFaceDisplay : public MipiLcdDisplay {
@@ -27,6 +31,12 @@ public:
     // Where the eyes should look, -1..1 on each axis (0,0 = straight ahead).
     // Thread-safe; the face eases towards it.
     void LookAt(float x, float y);
+    // Staff/debug: show the live ESP log instead of the face. Thread-safe,
+    // remembered across reboots.
+    void SetShowLogs(bool on);
+    bool show_logs() const { return show_logs_.load(); }
+    // What "Đổi Wi-Fi" in the settings panel does (the board reboots into setup).
+    void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
 
 private:
     enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
@@ -101,4 +111,18 @@ private:
     std::atomic<int> gaze_x_{0}, gaze_y_{0};   // target, in 1/1000
     float cur_gaze_x_ = 0, cur_gaze_y_ = 0;
     int applied_tx_ = 0, applied_ty_ = 0;
+
+    // Log view and settings panel (hold the top bar to open the settings).
+    static void TopBarEvent(lv_event_t* e);
+    void TickPanels();
+    lv_obj_t* log_panel_ = nullptr;
+    lv_obj_t* log_label_ = nullptr;
+    std::atomic<bool> show_logs_{false};
+    bool logs_visible_ = false;
+    uint32_t log_seq_shown_ = 0;
+    uint32_t panel_ticks_ = 0;
+    uint32_t press_start_ms_ = 0;
+    bool press_fired_ = false;
+    std::unique_ptr<SettingsPanel> settings_;
+    std::function<void()> wifi_reset_;
 };

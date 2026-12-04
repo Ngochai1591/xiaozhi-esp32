@@ -239,6 +239,26 @@ public:
                 }
                 return "{\"success\": true, \"restart\": false}";
             });
+
+        // Staff/debug: live ESP log on the screen instead of the face.
+        // User-only, so the admin can toggle it but the LLM (visitors) cannot.
+        mcp_server.AddUserOnlyTool("self.screen.show_logs",
+            "Show the live device log on the screen instead of the robot face.",
+            PropertyList({Property("enabled", kPropertyTypeBoolean)}),
+            [this](const PropertyList& properties) -> ReturnValue {
+                bool on = properties["enabled"].value<bool>();
+                if (display_ != nullptr) {
+                    display_->SetShowLogs(on);
+                }
+                return std::string("{\"success\": true, \"show_logs\": ") + (on ? "true" : "false") + "}";
+            });
+
+        if (display_ != nullptr) {
+            // "Đổi Wi-Fi" in the settings panel (hold the top bar 3 s).
+            display_->SetWifiResetHandler([this]() {
+                Application::GetInstance().Schedule([this]() { EnterWifiConfigMode(); });
+            });
+        }
     }
 
     GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {

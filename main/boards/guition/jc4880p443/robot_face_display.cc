@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "lvgl_theme.h"
 #include "config.h"
+#include "log_capture.h"
 
 #include <esp_log.h>
 
@@ -273,9 +274,90 @@ void RobotFaceDisplay::SetupUI() {
     lv_obj_align(emoji_box_, LV_ALIGN_CENTER, 0, -30);
     lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
 
+    // ---- Live log view (replaces the face while on) --------------------------
+    log_capture::Install();
+    log_panel_ = lv_obj_create(screen);
+    lv_obj_set_size(log_panel_, LV_HOR_RES, LV_VER_RES - 56);
+    lv_obj_align(log_panel_, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_radius(log_panel_, 0, 0);
+    lv_obj_set_style_border_width(log_panel_, 0, 0);
+    lv_obj_set_style_bg_color(log_panel_, lv_color_hex(0x0E1420), 0);
+    lv_obj_set_style_bg_opa(log_panel_, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(log_panel_, 8, 0);
+    lv_obj_remove_flag(log_panel_, LV_OBJ_FLAG_SCROLLABLE);
+    log_label_ = lv_label_create(log_panel_);
+    lv_obj_set_width(log_label_, lv_pct(100));
+    lv_label_set_long_mode(log_label_, LV_LABEL_LONG_WRAP);
+#if LV_FONT_MONTSERRAT_14
+    lv_obj_set_style_text_font(log_label_, &lv_font_montserrat_14, 0);
+#endif
+    lv_obj_set_style_text_color(log_label_, lv_color_hex(0x9BE7A0), 0);
+    lv_obj_align(log_label_, LV_ALIGN_BOTTOM_LEFT, 0, 0);  // newest line at the bottom
+    lv_label_set_text(log_label_, "(waiting for logs...)");
+    lv_obj_add_flag(log_panel_, LV_OBJ_FLAG_HIDDEN);
+    {
+        Settings robot("robot", false);
+        show_logs_ = robot.GetInt("show_logs", 0) != 0;
+    }
+
+    // ---- Settings: hold the top bar for 3 s ---------------------------------
+    settings_ = std::make_unique<SettingsPanel>(SettingsPanel::Callbacks{
+        .get_show_logs = [this]() { return show_logs_.load(); },
+        .set_show_logs = [this](bool on) { SetShowLogs(on); },
+        .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
+    });
+    lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(top_bar_, TopBarEvent, LV_EVENT_ALL, this);
+
     ApplyStyle();
     ApplyLook(ComputeLook());
     timer_ = lv_timer_create(TimerCb, 33, this);
+}
+
+void RobotFaceDisplay::SetShowLogs(bool on) {
+    show_logs_ = on;
+    Settings robot("robot", true);
+    robot.SetInt("show_logs", on ? 1 : 0);
+    // TickPanels() shows or hides the view on the LVGL task.
+}
+
+void RobotFaceDisplay::TopBarEvent(lv_event_t* e) {
+    auto* self = static_cast<RobotFaceDisplay*>(lv_event_get_user_data(e));
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        self->press_start_ms_ = lv_tick_get();
+        self->press_fired_ = false;
+    } else if (code == LV_EVENT_PRESSING) {
+        if (!self->press_fired_ && lv_tick_elaps(self->press_start_ms_) >= 3000) {
+            self->press_fired_ = true;
+            ESP_LOGI("RobotFace", "opening the settings panel");
+            self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), 0));
+        }
+    }
+}
+
+void RobotFaceDisplay::TickPanels() {
+    if (settings_) settings_->Tick();
+    bool want = show_logs_.load();
+    if (want != logs_visible_) {
+        logs_visible_ = want;
+        log_capture::SetEnabled(want);
+        if (want) {
+            lv_obj_remove_flag(log_panel_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(log_panel_);
+            log_seq_shown_ = log_capture::Sequence() - 1;  // force a refresh
+        } else {
+            lv_obj_add_flag(log_panel_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (logs_visible_) {
+        uint32_t seq = log_capture::Sequence();
+        if (seq != log_seq_shown_) {
+            log_seq_shown_ = seq;
+            std::string text = log_capture::Snapshot(48);
+            lv_label_set_text(log_label_, text.empty() ? "(waiting for logs...)" : text.c_str());
+        }
+    }
 }
 
 void RobotFaceDisplay::ApplyStyle() {
@@ -452,6 +534,9 @@ void RobotFaceDisplay::TimerCb(lv_timer_t* timer) {
 }
 
 void RobotFaceDisplay::Tick() {
+    if (++panel_ticks_ % 12 == 0) {  // ~400 ms
+        TickPanels();
+    }
     uint32_t now = lv_tick_get();
     Look l = ComputeLook();
     if (!look_applied_ || !(l == look_)) {
