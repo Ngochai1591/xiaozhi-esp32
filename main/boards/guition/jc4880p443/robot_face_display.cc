@@ -95,6 +95,11 @@ void RobotFaceDisplay::SetupUI() {
 
     DisplayLockGuard lock(this);
     lv_obj_t* screen = lv_screen_active();
+    // Nothing on this screen should scroll (the scaled notice label is wider than
+    // the screen in layout terms and would otherwise make it scrollable).
+    lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollbar_mode(screen, LV_SCROLLBAR_MODE_OFF);
+    if (container_) lv_obj_remove_flag(container_, LV_OBJ_FLAG_SCROLLABLE);
 
     // ---- Face -------------------------------------------------------------
     face_ = lv_obj_create(screen);
@@ -237,10 +242,13 @@ void RobotFaceDisplay::SetupUI() {
 
     // ---- Camera notice at the very bottom (scaled-down text) --------------
     notice_label_ = lv_label_create(screen);
-    lv_label_set_text(notice_label_, "Có camera nhận diện - chỉ lưu khi bạn đồng ý");
+    lv_label_set_text(notice_label_, "Camera nhận diện - chỉ lưu khi bạn đồng ý");
+    // Laid out 700 px wide (one line at the 30 px font), then drawn at ~65%
+    // around its centre so it fits the 480 px screen. The screen is not
+    // scrollable, so the wider layout box does not make it scroll.
     lv_obj_set_width(notice_label_, 700);
     lv_obj_set_style_text_align(notice_label_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_transform_scale(notice_label_, 166, 0);  // ~65%
+    lv_obj_set_style_transform_scale(notice_label_, 166, 0);
     lv_obj_set_style_transform_pivot_x(notice_label_, 350, 0);
     lv_obj_set_style_transform_pivot_y(notice_label_, 15, 0);
     lv_obj_align(notice_label_, LV_ALIGN_BOTTOM_MID, 0, -6);
@@ -539,7 +547,8 @@ void RobotFaceDisplay::SetStatus(const char* status) {
     }
     std::string ready;
     if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
-        ready = robot_name_.empty() ? "Sẵn sàng hỗ trợ" : robot_name_ + " sẵn sàng";
+        // (The built-in font has no "ẵ", so avoid "sẵn sàng".)
+        ready = robot_name_.empty() ? "Mời bạn hỏi" : robot_name_ + " đang chờ";
         status = ready.c_str();
     } else {
         status = ToVietnamese(status);
