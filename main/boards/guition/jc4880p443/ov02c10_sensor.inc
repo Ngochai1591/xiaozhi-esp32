@@ -43,6 +43,7 @@
              .vts = 1164,
              .hts = 2280,
              .bayer_type = ESP_CAM_SENSOR_BAYER_GBRG,
+             .tline_ns = 28637,
          }
      },
      {
@@ -53,6 +54,7 @@
              .vts = 1164,
              .hts = 2280,
              .bayer_type = ESP_CAM_SENSOR_BAYER_GBRG,
+             .tline_ns = 28637,
          }
      },
      {
@@ -63,6 +65,7 @@
              .vts = 1164,
              .hts = 2280,
              .bayer_type = ESP_CAM_SENSOR_BAYER_GBRG,
+             .tline_ns = 28637,
          }
      },
  };
@@ -277,6 +280,42 @@
  }
  
  
+
+/* Exposure in sensor lines (0x3501 high byte, 0x3502 low byte). esp_video's ISP drives
+ * V4L2_CID_EXPOSURE in lines and applies the queried default at start, so the range and
+ * default must be real. Limits follow the sensor: >= 4 lines, <= VTS - 8. */
+#define OV02C10_EXP_MIN      4
+#define OV02C10_EXP_MARGIN   8
+#define OV02C10_EXP_DEFAULT  1000
+
+static int ov02c10_exp_max(esp_cam_sensor_device_t *dev)
+{
+    int vts = dev->cur_format && dev->cur_format->isp_info ? dev->cur_format->isp_info->isp_v1_info.vts : 1164;
+    return vts - OV02C10_EXP_MARGIN;
+}
+
+static esp_err_t ov02c10_set_exposure_lines(esp_cam_sensor_device_t *dev, int lines)
+{
+    if (lines < OV02C10_EXP_MIN) {
+        lines = OV02C10_EXP_MIN;
+    }
+    if (lines > ov02c10_exp_max(dev)) {
+        lines = ov02c10_exp_max(dev);
+    }
+    esp_err_t ret = ov02c10_write(dev->sccb_handle, 0x3501, (lines >> 8) & 0xff);
+    ret |= ov02c10_write(dev->sccb_handle, 0x3502, lines & 0xff);
+    return ret;
+}
+
+static esp_err_t ov02c10_get_exposure_lines(esp_cam_sensor_device_t *dev, int *lines)
+{
+    uint8_t hi = 0, lo = 0;
+    esp_err_t ret = ov02c10_read(dev->sccb_handle, 0x3501, &hi);
+    ret |= ov02c10_read(dev->sccb_handle, 0x3502, &lo);
+    *lines = (hi << 8) | lo;
+    return ret;
+}
+
  static esp_err_t ov02c10_query_para_desc(esp_cam_sensor_device_t *dev, esp_cam_sensor_param_desc_t *qdesc)
  {
      esp_err_t ret = ESP_OK;
@@ -291,10 +330,10 @@
          break;
      case ESP_CAM_SENSOR_EXPOSURE_VAL:
          qdesc->type = ESP_CAM_SENSOR_PARAM_TYPE_NUMBER;
-         qdesc->number.minimum = 2;
-         qdesc->number.maximum = 235;
+         qdesc->number.minimum = OV02C10_EXP_MIN;
+         qdesc->number.maximum = ov02c10_exp_max(dev);
          qdesc->number.step = 1;
-         qdesc->default_value = 0;
+         qdesc->default_value = OV02C10_EXP_DEFAULT;
          break;
      default: {
          ESP_LOGI(TAG, "id=%"PRIx32" is not supported", qdesc->id);
@@ -307,6 +346,9 @@
  
  static esp_err_t ov02c10_get_para_value(esp_cam_sensor_device_t *dev, uint32_t id, void *arg, size_t size)
  {
+     if (id == ESP_CAM_SENSOR_EXPOSURE_VAL && arg && size >= sizeof(int)) {
+         return ov02c10_get_exposure_lines(dev, (int *)arg);
+     }
      return ESP_ERR_NOT_SUPPORTED;
  }
  
@@ -330,7 +372,7 @@
      case ESP_CAM_SENSOR_EXPOSURE_VAL: {
          int *value = (int *)arg;
  
-         ret = ov02c10_set_AE_target(dev, *value);
+         ret = ov02c10_set_exposure_lines(dev, *value);
          break;
      }
      default: {

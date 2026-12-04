@@ -29,3 +29,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Local changes
+
+- 2026-12-04: `V4L2_CID_EXPOSURE` now sets real exposure in lines (0x3501/0x3502, range 4..VTS-8, default 1000)
+  instead of an AE-target value, and the ISP info carries `tline_ns`, as esp_video's ISP pipeline expects.
