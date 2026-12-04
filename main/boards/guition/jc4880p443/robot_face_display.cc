@@ -3,6 +3,7 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "settings.h"
+#include "lvgl_theme.h"
 #include "config.h"
 
 #include <esp_log.h>
@@ -244,9 +245,11 @@ void RobotFaceDisplay::SetupUI() {
     lv_obj_set_style_transform_pivot_y(notice_label_, 15, 0);
     lv_obj_align(notice_label_, LV_ALIGN_BOTTOM_MID, 0, -6);
 
-    // Keep the stock emoji widget invisible: the face replaces it.
+    // The stock emoji widget only shows images from an emoji pack (see Tick()).
     lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_align(emoji_box_, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
 
     ApplyStyle();
     ApplyLook(ComputeLook());
@@ -415,7 +418,7 @@ void RobotFaceDisplay::ApplyLook(const Look& l) {
     show(zz_[0], l.zz);
     show(zz_[1], l.zz);
 
-    uint32_t bg = l.zz ? kSleepBackground : kBackground;
+    uint32_t bg = (l.zz && !image_mode_) ? kSleepBackground : kBackground;
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(bg), 0);
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(bg), 0);
     lv_obj_set_style_bg_color(chip_dot_, lv_color_hex(l.dot_color), 0);
@@ -430,6 +433,26 @@ void RobotFaceDisplay::Tick() {
     Look l = ComputeLook();
     if (!look_applied_ || !(l == look_)) {
         ApplyLook(l);
+    }
+
+    // Emoji pack from the admin's theme generator: show its image for the
+    // current state/emotion instead of the drawn face.
+    {
+        std::string want = ImageNameFor(look_);
+        if (!HasImage(want)) want = "neutral";
+        bool use_images = HasImage(want);
+        if (use_images != image_mode_) {
+            image_mode_ = use_images;
+            shown_image_.clear();
+            ShowImageFace(image_mode_);
+        }
+        if (image_mode_) {
+            if (want != shown_image_) {
+                shown_image_ = want;
+                LcdDisplay::SetEmotion(want.c_str());
+            }
+            return;  // nothing of the drawn face to animate
+        }
     }
 
     // Ease the eyes towards where the visitor is (not while asleep or thinking).
@@ -603,9 +626,10 @@ void RobotFaceDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
     if (face_ == nullptr || preview_image_ == nullptr) return;
     // A camera snapshot temporarily replaces the face.
     if (lv_obj_has_flag(preview_image_, LV_OBJ_FLAG_HIDDEN)) {
-        lv_obj_remove_flag(face_, LV_OBJ_FLAG_HIDDEN);
+        ShowImageFace(image_mode_);
     } else {
         lv_obj_add_flag(face_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -622,4 +646,51 @@ void RobotFaceDisplay::LookAt(float x, float y) {
     auto clamp = [](float v) { return v < -1 ? -1.0f : (v > 1 ? 1.0f : v); };
     gaze_x_.store((int)(clamp(x) * 1000));
     gaze_y_.store((int)(clamp(y) * 1000));
+}
+
+std::string RobotFaceDisplay::ImageNameFor(const Look& look) const {
+    auto state = Application::GetInstance().GetDeviceState();
+    switch (state) {
+        case kDeviceStateConnecting:
+            return "thinking";
+        case kDeviceStateListening:
+            return "neutral";
+        case kDeviceStateFatalError:
+            return "confused";
+        default:
+            break;
+    }
+    if (look.zz) return "sleepy";
+    return emotion_.empty() ? "neutral" : emotion_;
+}
+
+bool RobotFaceDisplay::HasImage(const std::string& name) {
+    if (name == probed_name_) return probed_ok_;
+    auto theme = static_cast<LvglTheme*>(current_theme_);
+    auto collection = theme != nullptr ? theme->emoji_collection() : nullptr;
+    bool ok = false;
+    if (collection != nullptr) {
+        // Looking up a name the pack lacks logs a warning, so remember the answer.
+        static std::string last_missing;
+        if (name != last_missing) {
+            ok = collection->GetEmojiImage(name.c_str()) != nullptr;
+            if (!ok) last_missing = name;
+        }
+    }
+    probed_name_ = name;
+    probed_ok_ = ok;
+    return ok;
+}
+
+void RobotFaceDisplay::ShowImageFace(bool on) {
+    if (on) {
+        lv_obj_add_flag(face_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+        if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
+        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(kBackground), 0);
+    } else {
+        lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(face_, LV_OBJ_FLAG_HIDDEN);
+        look_applied_ = false;  // repaint the drawn face
+    }
 }

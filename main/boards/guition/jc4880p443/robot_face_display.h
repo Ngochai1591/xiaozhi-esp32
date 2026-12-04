@@ -83,6 +83,15 @@ private:
     std::string last_role_;
     void UpdateSpeakerLabel();
     static const char* ToVietnamese(const char* text);
+    // Emoji-pack mode: when the assets carry an emoji pack (made in the admin's
+    // theme generator), its images replace the drawn face.
+    std::string ImageNameFor(const Look& look) const;
+    bool HasImage(const std::string& name);
+    void ShowImageFace(bool on);
+    bool image_mode_ = false;
+    std::string shown_image_;
+    std::string probed_name_;
+    bool probed_ok_ = false;
     Look look_;
     bool look_applied_ = false;
     int eye_h_[2] = {136, 136};
