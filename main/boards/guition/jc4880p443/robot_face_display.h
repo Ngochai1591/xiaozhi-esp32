@@ -68,11 +68,14 @@ private:
     lv_obj_t* chip_dot_ = nullptr;
     lv_obj_t* clock_label_ = nullptr;
     lv_obj_t* name_label_ = nullptr;
+    lv_obj_t* speaker_label_ = nullptr;  // small line above the subtitle: who is speaking
     lv_obj_t* notice_label_ = nullptr;
     lv_timer_t* timer_ = nullptr;
 
     std::string emotion_ = "neutral";
     std::string robot_name_;
+    std::string last_role_;
+    void UpdateSpeakerLabel();
     Look look_;
     bool look_applied_ = false;
     int eye_h_[2] = {136, 136};

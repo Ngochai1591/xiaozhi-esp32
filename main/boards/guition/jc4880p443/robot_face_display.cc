@@ -221,6 +221,16 @@ void RobotFaceDisplay::SetupUI() {
     }
     lv_label_set_text(name_label_, robot_name_.c_str());
 
+    // ---- Speaker line inside the subtitle card -----------------------------
+    speaker_label_ = lv_label_create(bottom_bar_);
+    lv_obj_move_to_index(speaker_label_, 0);
+    lv_obj_set_style_transform_scale(speaker_label_, 150, 0);  // ~60% of the text font
+    lv_obj_set_style_transform_pivot_x(speaker_label_, 0, 0);
+    lv_obj_set_style_transform_pivot_y(speaker_label_, 0, 0);
+    lv_obj_set_style_margin_bottom(speaker_label_, -10, 0);
+    lv_obj_set_style_text_letter_space(speaker_label_, 1, 0);
+    lv_label_set_text(speaker_label_, "");
+
     // ---- Clock in the top bar --------------------------------------------
     lv_obj_t* right_icons = lv_obj_get_parent(battery_label_);
     clock_label_ = lv_label_create(right_icons);
@@ -270,6 +280,14 @@ void RobotFaceDisplay::ApplyStyle() {
         lv_obj_set_style_pad_hor(bottom_bar_, 20, 0);
         lv_obj_set_style_pad_ver(bottom_bar_, 14, 0);
         lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
+    }
+    if (bottom_bar_) {
+        lv_obj_set_flex_flow(bottom_bar_, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(bottom_bar_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_row(bottom_bar_, 2, 0);
+    }
+    if (speaker_label_) {
+        lv_obj_set_style_text_color(speaker_label_, lv_color_hex(kAccent), 0);
     }
     if (chat_message_label_) {
         lv_obj_set_width(chat_message_label_, LV_HOR_RES - 82);
@@ -492,9 +510,28 @@ void RobotFaceDisplay::SetRobotName(const std::string& name) {
     if (name_label_ != nullptr) {
         lv_label_set_text(name_label_, name.c_str());
     }
+    UpdateSpeakerLabel();
+}
+
+void RobotFaceDisplay::UpdateSpeakerLabel() {
+    if (speaker_label_ == nullptr) return;
+    if (last_role_ == "user") {
+        lv_label_set_text(speaker_label_, "Khách");
+        lv_obj_remove_flag(speaker_label_, LV_OBJ_FLAG_HIDDEN);
+    } else if (last_role_ == "assistant" && !robot_name_.empty()) {
+        lv_label_set_text(speaker_label_, robot_name_.c_str());
+        lv_obj_remove_flag(speaker_label_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(speaker_label_, LV_OBJ_FLAG_HIDDEN);  // system messages, or no name yet
+    }
 }
 
 void RobotFaceDisplay::SetChatMessage(const char* role, const char* content) {
+    {
+        DisplayLockGuard lock(this);
+        last_role_ = role != nullptr ? role : "";
+        UpdateSpeakerLabel();
+    }
     LcdDisplay::SetChatMessage(role, content);
     DisplayLockGuard lock(this);
     if (bottom_bar_ != nullptr) {
