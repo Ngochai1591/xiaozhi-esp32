@@ -209,6 +209,12 @@ private:
             }
             app.ToggleChatState();
         });
+        // Hold BOOT (about 2 s) to open the on-screen settings.
+        boot_button_.OnLongPress([this]() {
+            if (display_ != nullptr) {
+                display_->OpenSettings();
+            }
+        });
     }
 
 public:

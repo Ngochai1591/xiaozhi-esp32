@@ -36,6 +36,8 @@ public:
     void SetShowLogs(bool on);
     bool show_logs() const { return show_logs_.load(); }
     // What "Đổi Wi-Fi" in the settings panel does (the board reboots into setup).
+    // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
+    void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
 
 private:
@@ -113,7 +115,8 @@ private:
     int applied_tx_ = 0, applied_ty_ = 0;
 
     // Log view and settings panel (hold the top bar to open the settings).
-    static void TopBarEvent(lv_event_t* e);
+    static void TouchEvent(lv_event_t* e);
+    bool touch_hooked_ = false;
     void TickPanels();
     lv_obj_t* log_panel_ = nullptr;
     lv_obj_t* log_label_ = nullptr;

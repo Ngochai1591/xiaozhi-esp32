@@ -306,8 +306,7 @@ void RobotFaceDisplay::SetupUI() {
         .set_show_logs = [this](bool on) { SetShowLogs(on); },
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
     });
-    lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(top_bar_, TopBarEvent, LV_EVENT_ALL, this);
+    // The touch hook is attached in TickPanels() (the touch input may register later).
 
     ApplyStyle();
     ApplyLook(ComputeLook());
@@ -321,22 +320,48 @@ void RobotFaceDisplay::SetShowLogs(bool on) {
     // TickPanels() shows or hides the view on the LVGL task.
 }
 
-void RobotFaceDisplay::TopBarEvent(lv_event_t* e) {
+void RobotFaceDisplay::OpenSettings() {
+    DisplayLockGuard lock(this);
+    if (settings_ && !settings_->IsOpen()) {
+        ESP_LOGI("RobotFace", "opening the settings panel");
+        settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+    }
+}
+
+// Input-device events fire for every touch, whatever object is under the finger.
+// Holding the top 160 px of the screen for 3 s opens the settings.
+void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
     auto* self = static_cast<RobotFaceDisplay*>(lv_event_get_user_data(e));
     lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t* indev = lv_indev_active();
+    lv_point_t p = {0, 0};
+    if (indev != nullptr) lv_indev_get_point(indev, &p);
     if (code == LV_EVENT_PRESSED) {
         self->press_start_ms_ = lv_tick_get();
         self->press_fired_ = false;
+        ESP_LOGI("RobotFace", "touch at %d,%d", (int)p.x, (int)p.y);
     } else if (code == LV_EVENT_PRESSING) {
-        if (!self->press_fired_ && lv_tick_elaps(self->press_start_ms_) >= 3000) {
+        if (!self->press_fired_ && p.y < 160 &&
+            lv_tick_elaps(self->press_start_ms_) >= 3000) {
             self->press_fired_ = true;
-            ESP_LOGI("RobotFace", "opening the settings panel");
-            self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            if (self->settings_ && !self->settings_->IsOpen()) {
+                ESP_LOGI("RobotFace", "opening the settings panel");
+                self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            }
         }
     }
 }
 
 void RobotFaceDisplay::TickPanels() {
+    if (!touch_hooked_) {
+        for (lv_indev_t* in = lv_indev_get_next(nullptr); in != nullptr; in = lv_indev_get_next(in)) {
+            if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER) {
+                lv_indev_add_event_cb(in, TouchEvent, LV_EVENT_ALL, this);
+                touch_hooked_ = true;
+                ESP_LOGI("RobotFace", "touch hooked for the settings gesture");
+            }
+        }
+    }
     if (settings_) settings_->Tick();
     bool want = show_logs_.load();
     if (want != logs_visible_) {

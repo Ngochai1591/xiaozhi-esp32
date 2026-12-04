@@ -97,7 +97,7 @@ URL still downloads and repairs it (see `Application::CheckAssetsVersion`).
 
 ## Settings panel and on-screen log
 
-- Hold the top bar (robot name / clock) for 3 seconds to open **Cài đặt**: volume,
+- Hold the top of the screen (top 160 px) for 3 seconds, or hold BOOT ~2 s, to open **Cài đặt**: volume,
   brightness (10–100), Wi-Fi name / signal / IP, **Hiện log**, and **Đổi Wi-Fi**
   (tap twice: the board drops the current network and starts Wi-Fi setup).
   The panel closes after 45 s without a touch.
