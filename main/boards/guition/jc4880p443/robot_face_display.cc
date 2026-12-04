@@ -17,26 +17,16 @@ LV_FONT_DECLARE(font_bvp_30);
 
 namespace {
 
-// The theme's (stock xiaozhi) font stays the primary font: it is known to render.
-// A mutable copy of it gets Be Vietnam Pro as fallback, so Vietnamese letters the
-// stock font lacks (e.g. "ẵ") still show.
-lv_font_t g_font_30;
-
-void PrepareFonts(const lv_font_t* theme_font) {
+// Diagnostics only: Be Vietnam Pro (font_bvp_30.c) did not draw when used as the label
+// font, so the labels keep the stock theme font. Log what a glyph lookup returns.
+void LogBvpFont() {
     static bool logged = false;
-    if (theme_font != nullptr) {
-        g_font_30 = *theme_font;
-        g_font_30.fallback = &font_bvp_30;
-    } else {
-        g_font_30 = font_bvp_30;
-    }
-    if (!logged) {
-        logged = true;
-        lv_font_glyph_dsc_t g = {};
-        bool ok = lv_font_get_glyph_dsc(&font_bvp_30, &g, 0x1EB5 /* ẵ */, 0);
-        ESP_LOGI("RobotFace", "Be Vietnam Pro: glyph ok=%d box=%dx%d", ok, (int)g.box_w,
-                 (int)g.box_h);
-    }
+    if (logged) return;
+    logged = true;
+    lv_font_glyph_dsc_t g = {};
+    bool ok = lv_font_get_glyph_dsc(&font_bvp_30, &g, 0x1EB5 /* ẵ */, 0);
+    ESP_LOGI("RobotFace", "Be Vietnam Pro: glyph ok=%d box=%dx%d", ok, (int)g.box_w,
+             (int)g.box_h);
 }
 
 constexpr uint32_t kNavy = 0x13304D;
@@ -291,17 +281,7 @@ void RobotFaceDisplay::SetupUI() {
 void RobotFaceDisplay::ApplyStyle() {
     lv_obj_t* screen = lv_screen_active();
     lv_color_t navy = lv_color_hex(kNavy);
-    {
-        auto theme = static_cast<LvglTheme*>(current_theme_);
-        const lv_font_t* fallback =
-            (theme != nullptr && theme->text_font() != nullptr) ? theme->text_font()->font() : nullptr;
-        PrepareFonts(fallback);
-        lv_obj_set_style_text_font(screen, &g_font_30, 0);
-        for (lv_obj_t* l : {name_label_, clock_label_, status_label_, notification_label_,
-                            chat_message_label_, speaker_label_, notice_label_}) {
-            if (l) lv_obj_set_style_text_font(l, &g_font_30, 0);
-        }
-    }
+    LogBvpFont();  // labels inherit the theme font set on the screen by LcdDisplay
     lv_obj_set_style_text_color(screen, navy, 0);
     lv_obj_set_style_bg_color(screen, lv_color_hex(kBackground), 0);
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
@@ -582,7 +562,8 @@ void RobotFaceDisplay::SetStatus(const char* status) {
     }
     std::string ready;
     if (status != nullptr && strcmp(status, Lang::Strings::STANDBY) == 0) {
-        ready = robot_name_.empty() ? "Sẵn sàng hỗ trợ" : robot_name_ + " sẵn sàng";
+        // The stock font has no "ẵ", so avoid "sẵn sàng".
+        ready = robot_name_.empty() ? "Mời bạn hỏi" : robot_name_ + " đang chờ";
         status = ready.c_str();
     } else {
         status = ToVietnamese(status);

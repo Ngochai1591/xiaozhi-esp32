@@ -75,9 +75,9 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
 1.1, © Be Vietnam Pro project authors), converted with `lv_font_conv` (4 bpp, `--no-compress`: this build has
 LV_USE_FONT_COMPRESSED off, compressed glyphs would draw nothing) for
 ASCII, Latin-1, typographic quotes/dashes and the full Vietnamese range
-(U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). It is a *fallback* of the stock theme font:
-the stock font draws everything it has, Be Vietnam Pro fills in the Vietnamese
-letters it lacks (e.g. "ẵ").
+(U+0102–U+01B0 subset, U+1EA0–U+1EF9, ₫). Not used for the labels yet: set as
+a label font it drew nothing on the device (cause under investigation, see the
+"Be Vietnam Pro: glyph" boot log line). The labels use the stock theme font.
 
 ## Partition table
 
