@@ -830,6 +830,9 @@ elseif(CONFIG_BOARD_TYPE_GUITION_JC4880P443)
     set(BUILTIN_ICON_FONT font_material_symbols_30_4)
     # No stock emoji: the board draws its own robot face. An emoji pack made in the
     # admin's theme generator replaces the drawn face (see robot_face_display.cc).
+    # No CJK "common" font in the default assets either: the board embeds its own
+    # full-Vietnamese font (font_bvp_*.c); that saves ~2.5 MB of assets.
+    set(DEFAULT_ASSETS_SKIP_TEXT_FONT ON)
 elseif(CONFIG_BOARD_TYPE_GUITION_JC4827W543)
     set(BOARD_DIR "guition/jc4827w543")
     # 16px, not the 20px most 480-wide boards use: the assets partition is 1MB
@@ -1424,8 +1427,8 @@ function(build_default_assets_bin)
         "--output" "${GENERATED_ASSETS_BIN}"
     )
 
-    # Add builtin text font if defined
-    if(BUILTIN_TEXT_FONT)
+    # Add builtin text font if defined (a board may opt out of the assets copy)
+    if(BUILTIN_TEXT_FONT AND NOT DEFAULT_ASSETS_SKIP_TEXT_FONT)
         list(APPEND BUILD_ARGS "--builtin_text_font" "${BUILTIN_TEXT_FONT}")
         string(REPLACE "_basic_" "_common_" COMMON_TEXT_FONT "${BUILTIN_TEXT_FONT}")
         set(COMMON_TEXT_FONT_FILE "${NOTO_FONTS_PATH}/cbin/${COMMON_TEXT_FONT}.bin")

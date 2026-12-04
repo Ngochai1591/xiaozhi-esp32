@@ -1,9 +1,10 @@
 # ESP-IDF Partition Table - Guition JC4880P443 (16MB)
-# Bigger app slots for on-device face detection (ESP-DL), smaller assets.
+# Bigger app slots for on-device face detection (ESP-DL); assets hold no CJK
+# font (the board embeds its own Vietnamese font), so they can be smaller.
 # Name,   Type, SubType, Offset,  Size, Flags
 nvs,      data, nvs,     0x9000,    0x4000,
 otadata,  data, ota,     0xd000,    0x2000,
 phy_init, data, phy,     0xf000,    0x1000,
-ota_0,    app,  ota_0,   0x20000,   0x620000,
-ota_1,    app,  ota_1,   0x640000,  0x620000,
-assets,   data, spiffs,  0xc60000,  0x3a0000,
+ota_0,    app,  ota_0,   0x20000,   0x680000,
+ota_1,    app,  ota_1,   0x6a0000,  0x680000,
+assets,   data, spiffs,  0xd20000,  0x2e0000,

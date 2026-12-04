@@ -79,8 +79,9 @@ font, so server-sent glyphs still work.
 
 ## Partition table
 
-`partitions/v2/16m_jc4880p443.csv`: two 6.1 MB app slots (OTA kept) and a
-3.6 MB assets partition. The app grew past the stock 3.9 MB slots with ESP-DL
-face detection. Default assets are ~2.9 MB, so an emoji pack made in the admin
-theme generator must stay under ~0.7 MB. Switching from the stock table needs a
-full erase before flashing once.
+`partitions/v2/16m_jc4880p443.csv`: two 6.5 MB app slots (OTA kept) and a
+2.9 MB assets partition. The app (~6.0 MB) grew past the stock 3.9 MB slots
+with ESP-DL face detection. The default assets carry only the wake word model
+(no CJK "common" font, `DEFAULT_ASSETS_SKIP_TEXT_FONT` in main/CMakeLists.txt),
+so an emoji pack made in the admin theme generator has ~2.4 MB of room; choose
+no extra font there. Switching from the stock table needs a full erase once.
