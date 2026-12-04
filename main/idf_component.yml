@@ -1,5 +1,10 @@
 ## IDF Component Manager Manifest File
 dependencies:
+  # On-device face detection for the Guition JC4880P443 receptionist (presence greeting)
+  espressif/human_face_detect:
+    version: ~0.5.3
+    rules:
+    - if: target == esp32p4 && $CONFIG{BOARD_TYPE_GUITION_JC4880P443} == True
   espressif/ip101:
     version: ^1.1.0
     rules:

@@ -442,7 +442,28 @@ void EspVideo::SetExplainUrl(const std::string& url, const std::string& token) {
     explain_token_ = token;
 }
 
+bool EspVideo::GrabFrame(const FrameFn& fn) {
+    std::lock_guard<std::mutex> lock(capture_mutex_);
+    if (!streaming_on_ || video_fd_ < 0) {
+        return false;
+    }
+    struct v4l2_buffer buf = {};
+    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+    if (ioctl(video_fd_, VIDIOC_DQBUF, &buf) != 0) {
+        ESP_LOGE(TAG, "GrabFrame: VIDIOC_DQBUF failed");
+        return false;
+    }
+    fn(static_cast<const uint8_t*>(mmap_buffers_[buf.index].start), buf.bytesused, frame_.width,
+       frame_.height, sensor_format_);
+    if (ioctl(video_fd_, VIDIOC_QBUF, &buf) != 0) {
+        ESP_LOGE(TAG, "GrabFrame: VIDIOC_QBUF failed");
+    }
+    return true;
+}
+
 bool EspVideo::Capture() {
+    std::lock_guard<std::mutex> lock(capture_mutex_);
     if (encoder_thread_.joinable()) {
         encoder_thread_.join();
     }

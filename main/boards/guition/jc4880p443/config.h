@@ -49,4 +49,13 @@
 // Robot name until the server sends one (admin agent name)
 #define ROBOT_DEFAULT_NAME "Cục Vàng"
 
+// Presence greeting (presence_detector.cc)
+#define PRESENCE_INTERVAL_MS 300        // how often a frame is checked
+#define PRESENCE_MIN_SCORE 0.5f         // face detector confidence
+#define PRESENCE_MIN_FACE_WIDTH 0.07f   // face width / frame width; ~1.2 m away
+#define PRESENCE_DWELL_MS 1000          // must stay this long before the greeting
+#define PRESENCE_LEAVE_MS 30000         // gone this long = a new visit next time
+#define PRESENCE_MIRROR_X 0             // 1 if the eyes look the wrong way
+#define PRESENCE_VISITOR_TEXT "[Có khách vừa tới trước quầy lễ tân]"
+
 #endif // _BOARD_CONFIG_H_

@@ -4,6 +4,7 @@
 #include "application.h"
 #include "display/lcd_display.h"
 #include "robot_face_display.h"
+#include "presence_detector.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -35,6 +36,7 @@ private:
     Button boot_button_;
     RobotFaceDisplay* display_ = nullptr;
     EspVideo* camera_ = nullptr;
+    PresenceDetector* presence_ = nullptr;
 
     void InitializeI2c() {
         i2c_master_bus_config_t i2c_bus_cfg = {
@@ -246,6 +248,10 @@ public:
         InitializeCamera();
         InitializeButtons();
         InitializeTools();
+        if (camera_ != nullptr && display_ != nullptr) {
+            presence_ = new PresenceDetector(camera_, display_);
+            presence_->Start();
+        }
         GetBacklight()->RestoreBrightness();
     }
 

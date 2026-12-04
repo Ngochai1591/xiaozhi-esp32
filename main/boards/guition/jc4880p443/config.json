@@ -10,7 +10,8 @@
                 "CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH=y",
                 "CONFIG_USE_WECHAT_MESSAGE_STYLE=n",
                 "CONFIG_OTA_URL=\"https://robot.trolyai.io.vn/xiaozhi/ota/\"",
-                "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y"
+                "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y",
+                "CONFIG_HUMAN_FACE_DETECT_MODEL_IN_FLASH_RODATA=y"
             ]
         }
     ]

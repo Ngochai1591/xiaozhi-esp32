@@ -52,3 +52,19 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
 - The robot name (top bar, idle status, subtitle speaker line) defaults to
   `ROBOT_DEFAULT_NAME` in `config.h`. A server can change it at runtime with the
   device MCP tool `self.robot.set_identity` (`name`; `wake_word` is ignored).
+
+## Presence greeting
+
+- `presence_detector.{h,cc}` runs ESP-DL face *detection* (component
+  `espressif/human_face_detect`, model in flash) on camera frames every
+  `PRESENCE_INTERVAL_MS`. Frames are borrowed with `EspVideo::GrabFrame()` and
+  never leave the board.
+- When a face at least `PRESENCE_MIN_FACE_WIDTH` of the frame wide stays for
+  `PRESENCE_DWELL_MS` while the device is idle, it calls
+  `Application::WakeWordInvoke(PRESENCE_VISITOR_TEXT)`. The server's prompt
+  decides what to do with that text (take one photo, recognise, greet).
+- The same visitor is not greeted again until nobody has been seen for
+  `PRESENCE_LEAVE_MS`. The eyes follow the face (`PRESENCE_MIRROR_X` flips the
+  direction). Tunables are in `config.h`; the log line `Presence: detect ... ms,
+  face width ...` every 5 s helps tune them.
+

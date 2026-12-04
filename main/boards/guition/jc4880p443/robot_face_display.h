@@ -6,6 +6,7 @@
 
 #include "display/lcd_display.h"
 
+#include <atomic>
 #include <string>
 
 class RobotFaceDisplay : public MipiLcdDisplay {
@@ -23,6 +24,9 @@ public:
     void SetTheme(Theme* theme) override;
     // Name shown in the top bar and the idle status chip.
     void SetRobotName(const std::string& name);
+    // Where the eyes should look, -1..1 on each axis (0,0 = straight ahead).
+    // Thread-safe; the face eases towards it.
+    void LookAt(float x, float y);
 
 private:
     enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
@@ -84,4 +88,8 @@ private:
     int eye_h_[2] = {136, 136};
     uint32_t next_blink_ms_ = 0;
     uint32_t blink_start_ms_ = 0;
+    int base_tx_ = 0, base_ty_ = 0;           // eye offset of the current look
+    std::atomic<int> gaze_x_{0}, gaze_y_{0};   // target, in 1/1000
+    float cur_gaze_x_ = 0, cur_gaze_y_ = 0;
+    int applied_tx_ = 0, applied_ty_ = 0;
 };

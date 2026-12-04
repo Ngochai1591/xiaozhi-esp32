@@ -382,8 +382,12 @@ void RobotFaceDisplay::ApplyLook(const Look& l) {
             lv_obj_add_flag(blush_[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
-    lv_obj_set_style_translate_x(eyes_row_, tx, 0);
-    lv_obj_set_style_translate_y(eyes_row_, ty, 0);
+    base_tx_ = tx;
+    base_ty_ = ty;
+    applied_tx_ = tx + (int)cur_gaze_x_;
+    applied_ty_ = ty + (int)cur_gaze_y_;
+    lv_obj_set_style_translate_x(eyes_row_, applied_tx_, 0);
+    lv_obj_set_style_translate_y(eyes_row_, applied_ty_, 0);
 
     for (lv_obj_t* m : {mouth_smile_, mouth_big_, mouth_talk_, mouth_flat_, mouth_oh_}) {
         lv_obj_add_flag(m, LV_OBJ_FLAG_HIDDEN);
@@ -426,6 +430,23 @@ void RobotFaceDisplay::Tick() {
     Look l = ComputeLook();
     if (!look_applied_ || !(l == look_)) {
         ApplyLook(l);
+    }
+
+    // Ease the eyes towards where the visitor is (not while asleep or thinking).
+    {
+        bool follow = look_.eyes != Eyes::kClosed && look_.eyes != Eyes::kThinking;
+        float tx = follow ? gaze_x_.load() / 1000.0f * 30.0f : 0;
+        float ty = follow ? gaze_y_.load() / 1000.0f * 18.0f : 0;
+        cur_gaze_x_ += (tx - cur_gaze_x_) * 0.18f;
+        cur_gaze_y_ += (ty - cur_gaze_y_) * 0.18f;
+        int ax = base_tx_ + (int)lroundf(cur_gaze_x_);
+        int ay = base_ty_ + (int)lroundf(cur_gaze_y_);
+        if (ax != applied_tx_ || ay != applied_ty_) {
+            applied_tx_ = ax;
+            applied_ty_ = ay;
+            lv_obj_set_style_translate_x(eyes_row_, ax, 0);
+            lv_obj_set_style_translate_y(eyes_row_, ay, 0);
+        }
     }
 
     // Blink every 3-6 s while the eyes are open.
@@ -595,4 +616,10 @@ void RobotFaceDisplay::SetTheme(Theme* theme) {
         ApplyStyle();
         look_applied_ = false;
     }
+}
+
+void RobotFaceDisplay::LookAt(float x, float y) {
+    auto clamp = [](float v) { return v < -1 ? -1.0f : (v > 1 ? 1.0f : v); };
+    gaze_x_.store((int)(clamp(x) * 1000));
+    gaze_y_.store((int)(clamp(y) * 1000));
 }

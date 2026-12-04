@@ -2,7 +2,9 @@
 #include "sdkconfig.h"
 
 #include <lvgl.h>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
@@ -52,6 +54,7 @@ private:
     std::string explain_url_;
     std::string explain_token_;
     std::thread encoder_thread_;
+    std::mutex capture_mutex_;  // serializes Capture() and GrabFrame()
 
 public:
     // Board defaults are applied before streaming; explicit mirror configuration takes precedence.
@@ -61,6 +64,12 @@ public:
 
     virtual void SetExplainUrl(const std::string& url, const std::string& token);
     virtual bool Capture();
+    // Lends the newest raw frame to `fn` without copying it (the buffer goes back to the driver
+    // when `fn` returns). For on-device vision such as presence detection; safe to call from
+    // another task than Capture().
+    using FrameFn = std::function<void(const uint8_t* data, size_t len, uint16_t width,
+                                       uint16_t height, v4l2_pix_fmt_t format)>;
+    bool GrabFrame(const FrameFn& fn);
     // 翻转控制函数
     virtual bool SetHMirror(bool enabled) override;
     virtual bool SetVFlip(bool enabled) override;
