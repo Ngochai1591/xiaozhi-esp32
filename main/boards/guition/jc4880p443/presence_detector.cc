@@ -72,6 +72,7 @@ void PresenceDetector::Loop() {
     bool present = false;   // someone is (or was just) in front of the robot
     bool greeted = false;   // greeting already started for this visit
     int64_t first_seen = 0, last_seen = 0, last_log = 0;
+    int64_t listening_since = 0, last_activity = 0;
     bool warned_format = false;
 
     while (true) {
@@ -142,6 +143,30 @@ void PresenceDetector::Loop() {
                 ESP_LOGI(TAG, "visitor left");
             }
         }
+        // The visitor walked away while the robot listens: end this conversation so the
+        // next person starts a fresh session (and the server does not wait 120 s).
+        if (state == kDeviceStateListening) {
+            if (listening_since == 0) {
+                listening_since = now;
+                last_activity = now;
+            }
+            if (found || app.IsVoiceDetected()) {
+                last_activity = now;
+            }
+            if (now - last_activity > PRESENCE_ABANDON_MS) {
+                ESP_LOGI(TAG, "nobody in front of the robot, ending the conversation");
+                listening_since = 0;
+                // Re-check on the main task: toggling from idle would start a new chat.
+                app.Schedule([&app]() {
+                    if (app.GetDeviceState() == kDeviceStateListening) {
+                        app.ToggleChatState();
+                    }
+                });
+            }
+        } else {
+            listening_since = 0;
+        }
+
         // Someone who walks up while a conversation is going on was greeted by it.
         if (present && state != kDeviceStateIdle) {
             greeted = true;
