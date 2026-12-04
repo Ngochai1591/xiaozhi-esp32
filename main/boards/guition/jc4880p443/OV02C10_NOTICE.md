@@ -34,3 +34,5 @@ SOFTWARE.
 
 - 2026-12-04: `V4L2_CID_EXPOSURE` now sets real exposure in lines (0x3501/0x3502, range 4..VTS-8, default 1000)
   instead of an AE-target value, and the ISP info carries `tline_ns`, as esp_video's ISP pipeline expects.
+- 2026-12-04: anti-flicker set to "none" in both tunings: esp_ipa_agc requires sensor gain control for any other mode,
+  and this driver controls exposure only.

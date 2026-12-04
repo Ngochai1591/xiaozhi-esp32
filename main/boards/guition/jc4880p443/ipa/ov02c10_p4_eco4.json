@@ -44,7 +44,7 @@
             },
             "anti_flicker":
             {
-                "mode": "part",
+                "mode": "none",
                 "ac_freq": 50
             },
             "f_n0": 0.32,
