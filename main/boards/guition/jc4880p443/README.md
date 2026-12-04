@@ -18,6 +18,11 @@
 
 The chip revision is printed in the first lines of the boot log (`chip revision: v1.3` / `v3.x`).
 
+## Server
+
+Both variants default to the self-hosted server: `CONFIG_OTA_URL=https://robot.trolyai.io.vn/xiaozhi/ota/`
+(set in `config.json`). It can still be changed in the Wi-Fi setup page under Advanced.
+
 ## Build
 
 ```bash
