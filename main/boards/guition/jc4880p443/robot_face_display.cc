@@ -660,7 +660,11 @@ void RobotFaceDisplay::Tick() {
 
 bool RobotFaceDisplay::SetEmotion(const char* emotion) {
     DisplayLockGuard lock(this);
-    emotion_ = emotion != nullptr ? emotion : "neutral";
+    std::string next = emotion != nullptr ? emotion : "neutral";
+    if (next != emotion_) {
+        ESP_LOGI("RobotFace", "emotion: %s", next.c_str());  // visible in the on-screen log
+    }
+    emotion_ = next;
     return true;
 }
 
