@@ -1082,6 +1082,17 @@ config USE_AUDIO_PROCESSOR
         is not enabled because this project does not provide an NSNet model.
         Requires ESP32-S3, ESP32-P4, or ESP32-S31 with PSRAM.
 
+config AUDIO_NOISE_SUPPRESSION
+    bool "Enable WebRTC noise suppression in the AFE"
+    default n
+    depends on USE_AUDIO_PROCESSOR
+    help
+        Run the AFE's WebRTC noise suppressor (no model needed) on the microphone
+        before VAD and before the audio is sent to the server, and make the local
+        VAD stricter. Helps in noisy rooms where steady background noise (fans,
+        air conditioning, a lobby) keeps the server from detecting the end of a
+        sentence.
+
 config USE_DEVICE_AEC
     bool "Enable Device-Side AEC"
     default n
