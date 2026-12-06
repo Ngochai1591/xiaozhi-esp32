@@ -13,6 +13,8 @@ public:
         std::function<bool()> get_show_logs;
         std::function<void(bool)> set_show_logs;
         std::function<void()> reset_wifi;  // reboot into Wi-Fi setup
+        std::function<bool()> get_dark;
+        std::function<void(bool)> set_dark;
     };
 
     explicit SettingsPanel(Callbacks callbacks) : cb_(std::move(callbacks)) {}
@@ -27,6 +29,7 @@ private:
     static void OnVolume(lv_event_t* e);
     static void OnBrightness(lv_event_t* e);
     static void OnLogs(lv_event_t* e);
+    static void OnDark(lv_event_t* e);
     static void OnWifi(lv_event_t* e);
     static void OnClose(lv_event_t* e);
 

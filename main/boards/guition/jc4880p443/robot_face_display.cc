@@ -42,6 +42,19 @@ constexpr uint32_t kAmber = 0xD08A1E;
 constexpr uint32_t kGrey = 0x8A99A8;
 constexpr uint32_t kRed = 0xC0392B;
 
+// Colours that change with the light/dark theme (dark = black visor, glowing eyes).
+struct Palette {
+    uint32_t ink;          // eyes, mouth, text
+    uint32_t bg;           // screen
+    uint32_t sleep_bg;
+    uint32_t card;         // subtitle card + status chip
+    uint32_t card_border;
+    uint32_t muted;
+    bool glow;             // soft glow around the eyes and mouth
+};
+constexpr Palette kLightPalette = {0x13304D, 0xF5F8FB, 0xE4EAF0, 0xFFFFFF, 0xDCE4EC, 0x55687C, false};
+constexpr Palette kDarkPalette  = {0x5EEAD4, 0x05070C, 0x05070C, 0x111827, 0x1F2A3C, 0x8A9BB0, true};
+
 enum class Feeling { kNeutral, kHappy, kConfused, kThinking, kSleepy };
 
 Feeling Classify(const std::string& e) {
@@ -305,6 +318,8 @@ void RobotFaceDisplay::SetupUI() {
         .get_show_logs = [this]() { return show_logs_.load(); },
         .set_show_logs = [this](bool on) { SetShowLogs(on); },
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
+        .get_dark = [this]() { return current_theme_ != nullptr && current_theme_->name() == "dark"; },
+        .set_dark = [this](bool on) { if (theme_switch_) theme_switch_(on); },
     });
     // The touch hook is attached in TickPanels() (the touch input may register later).
 
@@ -385,27 +400,56 @@ void RobotFaceDisplay::TickPanels() {
     }
 }
 
+const void* RobotFaceDisplay::PaletteFor() const {
+    bool dark = current_theme_ != nullptr && current_theme_->name() == "dark";
+    return dark ? &kDarkPalette : &kLightPalette;
+}
+
 void RobotFaceDisplay::ApplyStyle() {
+    const Palette& pal = *static_cast<const Palette*>(PaletteFor());
     lv_obj_t* screen = lv_screen_active();
-    lv_color_t navy = lv_color_hex(kNavy);
+    lv_color_t navy = lv_color_hex(pal.ink);
+    lv_color_t text = lv_color_hex(pal.glow ? 0xE8EEF6 : pal.ink);
+    // face parts
+    auto paint = [&](lv_obj_t* o) {
+        if (o == nullptr) return;
+        lv_obj_set_style_bg_color(o, navy, 0);
+        lv_obj_set_style_shadow_width(o, pal.glow ? 28 : 0, 0);
+        lv_obj_set_style_shadow_color(o, navy, 0);
+        lv_obj_set_style_shadow_opa(o, pal.glow ? LV_OPA_50 : LV_OPA_TRANSP, 0);
+    };
+    for (int i = 0; i < 2; i++) {
+        paint(eye_[i]);
+        if (eye_arc_[i]) lv_obj_set_style_arc_color(eye_arc_[i], navy, LV_PART_MAIN);
+        if (eye_hi_[i]) lv_obj_set_style_bg_opa(eye_hi_[i], pal.glow ? LV_OPA_70 : LV_OPA_COVER, 0);
+    }
+    paint(mouth_talk_);
+    paint(mouth_flat_);
+    for (auto d : dot_) paint(d);
+    for (lv_obj_t* a : {mouth_smile_, mouth_big_}) if (a) lv_obj_set_style_arc_color(a, navy, LV_PART_MAIN);
+    if (mouth_oh_) lv_obj_set_style_border_color(mouth_oh_, navy, 0);
+    if (chip_) {
+        lv_obj_set_style_bg_color(chip_, lv_color_hex(pal.card), 0);
+        lv_obj_set_style_border_color(chip_, lv_color_hex(pal.card_border), 0);
+    }
     LogBvpFont();  // labels inherit the theme font set on the screen by LcdDisplay
-    lv_obj_set_style_text_color(screen, navy, 0);
-    lv_obj_set_style_bg_color(screen, lv_color_hex(kBackground), 0);
-    if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
+    lv_obj_set_style_text_color(screen, text, 0);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(pal.bg), 0);
+    if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(pal.bg), 0);
     if (top_bar_) lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
     for (lv_obj_t* l : {network_label_, name_label_, mute_label_, battery_label_, clock_label_, status_label_,
                         notification_label_, chat_message_label_}) {
-        if (l) lv_obj_set_style_text_color(l, navy, 0);
+        if (l) lv_obj_set_style_text_color(l, text, 0);
     }
-    if (notice_label_) lv_obj_set_style_text_color(notice_label_, lv_color_hex(kMuted), 0);
+    if (notice_label_) lv_obj_set_style_text_color(notice_label_, lv_color_hex(pal.muted), 0);
     if (bottom_bar_) {
         lv_obj_set_width(bottom_bar_, LV_HOR_RES - 40);
         lv_obj_set_height(bottom_bar_, LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(bottom_bar_, 260, 0);
-        lv_obj_set_style_bg_color(bottom_bar_, lv_color_white(), 0);
+        lv_obj_set_style_bg_color(bottom_bar_, lv_color_hex(pal.card), 0);
         lv_obj_set_style_bg_opa(bottom_bar_, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(bottom_bar_, 1, 0);
-        lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(kCardBorder), 0);
+        lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(pal.card_border), 0);
         lv_obj_set_style_radius(bottom_bar_, 20, 0);
         lv_obj_set_style_pad_hor(bottom_bar_, 20, 0);
         lv_obj_set_style_pad_ver(bottom_bar_, 14, 0);
@@ -417,7 +461,7 @@ void RobotFaceDisplay::ApplyStyle() {
         lv_obj_set_style_pad_row(bottom_bar_, 2, 0);
     }
     if (speaker_label_) {
-        lv_obj_set_style_text_color(speaker_label_, lv_color_hex(kAccent), 0);
+        lv_obj_set_style_text_color(speaker_label_, lv_color_hex(pal.glow ? pal.ink : kAccent), 0);
     }
     if (chat_message_label_) {
         lv_obj_set_width(chat_message_label_, LV_HOR_RES - 82);
@@ -548,7 +592,8 @@ void RobotFaceDisplay::ApplyLook(const Look& l) {
     show(zz_[0], l.zz);
     show(zz_[1], l.zz);
 
-    uint32_t bg = (l.zz && !image_mode_) ? kSleepBackground : kBackground;
+    const Palette& pal = *static_cast<const Palette*>(PaletteFor());
+    uint32_t bg = (l.zz && !image_mode_) ? pal.sleep_bg : pal.bg;
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(bg), 0);
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(bg), 0);
     lv_obj_set_style_bg_color(chip_dot_, lv_color_hex(l.dot_color), 0);
@@ -824,8 +869,9 @@ void RobotFaceDisplay::ShowImageFace(bool on) {
     if (on) {
         lv_obj_add_flag(face_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
-        if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(kBackground), 0);
-        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(kBackground), 0);
+        const Palette& pal = *static_cast<const Palette*>(PaletteFor());
+        if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(pal.bg), 0);
+        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(pal.bg), 0);
     } else {
         lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(face_, LV_OBJ_FLAG_HIDDEN);

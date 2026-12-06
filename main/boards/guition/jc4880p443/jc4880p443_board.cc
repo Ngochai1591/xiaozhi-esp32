@@ -4,6 +4,7 @@
 #include "application.h"
 #include "display/lcd_display.h"
 #include "robot_face_display.h"
+#include "lvgl_theme.h"
 #include "presence_detector.h"
 #include "mcp_server.h"
 #include "settings.h"
@@ -261,6 +262,12 @@ public:
 
         if (display_ != nullptr) {
             // "Đổi Wi-Fi" in the settings panel (hold the top bar 3 s).
+            display_->SetThemeSwitchHandler([this](bool dark) {
+                Application::GetInstance().Schedule([this, dark]() {
+                    auto theme = LvglThemeManager::GetInstance().GetTheme(dark ? "dark" : "light");
+                    if (theme != nullptr && display_ != nullptr) display_->SetTheme(theme);
+                });
+            });
             display_->SetWifiResetHandler([this]() {
                 Application::GetInstance().Schedule([this]() { EnterWifiConfigMode(); });
             });

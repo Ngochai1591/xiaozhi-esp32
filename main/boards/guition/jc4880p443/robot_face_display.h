@@ -39,6 +39,8 @@ public:
     // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
     void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
+    // What the "Giao diện tối" switch does (the board changes the theme on the main task).
+    void SetThemeSwitchHandler(std::function<void(bool)> handler) { theme_switch_ = std::move(handler); }
 
 private:
     enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
@@ -62,6 +64,7 @@ private:
     Look ComputeLook() const;
     void ApplyLook(const Look& look);
     void ApplyStyle();
+    const void* PaletteFor() const;  // light or dark colours for the current theme
     lv_obj_t* MakeBox(lv_obj_t* parent, int w, int h, uint32_t color, int radius);
     lv_obj_t* MakeArc(lv_obj_t* parent, int size, int width, int start, int end);
 
@@ -128,4 +131,5 @@ private:
     bool press_fired_ = false;
     std::unique_ptr<SettingsPanel> settings_;
     std::function<void()> wifi_reset_;
+    std::function<void(bool)> theme_switch_;
 };
