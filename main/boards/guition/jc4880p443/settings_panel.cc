@@ -56,6 +56,7 @@ void SettingsPanel::Open(const lv_font_t* font) {
         return;
     }
     auto& board = Board::GetInstance();
+    opened_ms_ = lv_tick_get();
 
     // Dimmed backdrop that swallows touches meant for the face behind it.
     root_ = lv_obj_create(lv_layer_top());
@@ -158,7 +159,11 @@ void SettingsPanel::Tick() {
         return;
     }
     uint32_t now = lv_tick_get();
-    if (lv_display_get_inactive_time(nullptr) > kAutoCloseMs) {
+    // Opened with the BOOT button there was no touch for a long time, so count
+    // from the opening too, not only from the last touch.
+    uint32_t idle = lv_display_get_inactive_time(nullptr);
+    uint32_t since_open = lv_tick_elaps(opened_ms_);
+    if ((idle < since_open ? idle : since_open) > kAutoCloseMs) {
         Close();
         return;
     }

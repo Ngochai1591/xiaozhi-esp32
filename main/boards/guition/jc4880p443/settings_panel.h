@@ -46,4 +46,5 @@ private:
     bool wifi_armed_ = false;  // first tap arms, second tap resets
     uint32_t wifi_armed_ms_ = 0;
     uint32_t last_wifi_update_ms_ = 0;
+    uint32_t opened_ms_ = 0;
 };
