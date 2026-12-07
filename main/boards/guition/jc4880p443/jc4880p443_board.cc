@@ -9,6 +9,7 @@
 #include "robot_profile.h"
 #include "wallpaper.h"
 #include "weather.h"
+#include "quick_state.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -380,6 +381,20 @@ public:
         list_tool("self.home.set_news",
             "News app: headlines as a JSON array (max 12) of {title, source, time}.", "news", 2);
 
+        mcp_server.AddUserOnlyTool("self.home.notify",
+            "Show a notification in the pull-down panel (a short sound unless Do Not Disturb is on).",
+            PropertyList({
+                Property("title", kPropertyTypeString),
+                Property("text", kPropertyTypeString),
+            }),
+            [this](const PropertyList& properties) -> ToolResult {
+                if (display_ == nullptr) return std::unexpected(std::string("no display"));
+                std::string title = properties["title"].value<std::string>();
+                if (title.empty()) return std::unexpected(std::string("title is empty"));
+                display_->Notify("message", title, properties["text"].value<std::string>());
+                return true;
+            });
+
         // Staff/debug: live ESP log on the screen instead of the face.
         // User-only, so the admin can toggle it but the LLM (visitors) cannot.
         mcp_server.AddUserOnlyTool("self.screen.show_logs",
@@ -409,6 +424,7 @@ public:
 
     GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {
         RobotProfileStore::Instance().Load();
+        QuickState::Get().Load();
         InitializeI2c();
         InitializeLcd();
         InitializeTouch();
@@ -444,6 +460,7 @@ public:
     // The assistant is its own app: no wake word on the home screen, in other apps or
     // while the screen is off.
     virtual bool AcceptsWakeWord() override {
+        if (QuickState::Get().mic_off.load()) return false;
         return display_ == nullptr || display_->AssistantOpen();
     }
 

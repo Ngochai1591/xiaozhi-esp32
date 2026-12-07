@@ -448,6 +448,7 @@ void HomeScreen::TickTimer() {
             Application::GetInstance().PlaySound(Lang::Sounds::OGG_POPUP);
             if (mode_ != Mode::kAssistant) Show(Mode::kTimer);
             ESP_LOGI(TAG, "timer done");
+            if (cb_.timer_done) cb_.timer_done();
         }
     }
     static int shown = -1;

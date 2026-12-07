@@ -192,3 +192,15 @@ Server (user-only MCP tools, hidden from the LLM):
   - **Tin tức**: `self.home.set_news {"news":"[{\"title\":\"...\",\"source\":\"VnExpress\",\"time\":\"1 giờ trước\"}]"}`
   - Tối đa 12 mục mỗi danh sách; lưu NVS. Tất cả là tool user-only (LLM không gọi được).
   - Màn hình chính tự hiện thẻ thời tiết khi server chưa gửi thẻ nào (`self.home.set_widgets`).
+
+### Bảng kéo xuống (cài đặt nhanh + thông báo)
+
+12 ô: Wi-Fi, **Tắt mic** (không nghe gì, kể cả trong Trợ lý), **Im lặng** (loa về 0, bật lại
+trả âm lượng cũ), **Không làm phiền** (không chào khách, thông báo không kêu), **Camera**
+(tắt = không nhận diện khuôn mặt), Giao diện tối, Xoay ngang, Màn hình chính, **Tự tắt màn**
+(Tắt / 1 / 5 / 15 phút; không tự tắt khi đang mở Trợ lý hoặc Khung ảnh), Hẹn giờ, Hiện log,
+Cài đặt. Các trạng thái lưu NVS. Thanh trạng thái hiện icon: camera đang theo dõi, mic tắt,
+im lặng, không làm phiền, có thông báo chưa đọc.
+
+Thông báo: hết giờ hẹn (robot tự sáng màn), mất Wi-Fi, hoặc server gửi
+`self.home.notify {"title":"Từ quầy","text":"Mời BS. Lan lên tầng 2"}` (user-only).

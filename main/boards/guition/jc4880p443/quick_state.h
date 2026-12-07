@@ -1,0 +1,20 @@
+#pragma once
+
+#include <atomic>
+
+// Phone-style quick settings from the pull-down panel, kept in NVS.
+// Read from any task; written on the LVGL task.
+struct QuickState {
+    static QuickState& Get();
+    void Load();
+    void Save();
+    static int AutolockMinutes(int index);   // 0 = off, then 1, 5, 15 minutes
+    static constexpr int kAutolockSteps = 4;
+
+    std::atomic<bool> mic_off{false};     // no wake word, no listening
+    std::atomic<bool> silent{false};      // speaker muted (volume 0)
+    std::atomic<bool> dnd{false};         // do not disturb: no greeting, no notification sound
+    std::atomic<bool> camera_off{false};  // no face detection
+    std::atomic<int> autolock{0};         // index for AutolockMinutes()
+    std::atomic<int> volume_before{70};   // volume to restore when "silent" is turned off
+};

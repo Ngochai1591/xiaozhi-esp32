@@ -1,5 +1,6 @@
 #include "presence_detector.h"
 #include "robot_profile.h"
+#include "quick_state.h"
 
 #include "application.h"
 #include "config.h"
@@ -90,6 +91,17 @@ void PresenceDetector::Loop() {
         if (display_->IsLandscape()) {
             continue;
         }
+        // The camera only watches while the assistant app is open, the screen is on and
+        // the "Camera" quick setting is on.
+        if (QuickState::Get().camera_off.load() || !display_->AssistantOpen()) {
+            if (present) {
+                present = false;
+                greeted = false;
+                display_->LookAt(0, 0);
+            }
+            listening_since = 0;
+            continue;
+        }
 
         bool found = false;
         float cx = 0.5f, cy = 0.5f, size = 0, score = 0;
@@ -137,6 +149,7 @@ void PresenceDetector::Loop() {
 
             if (!greeted && now - first_seen >= PRESENCE_DWELL_MS && state == kDeviceStateIdle &&
                 RobotProfileStore::Instance().greet() && !display_->IsSleeping() &&
+                !QuickState::Get().dnd.load() &&
                 display_->AssistantOpen()) {
                 greeted = true;
                 ESP_LOGI(TAG, "greeting visitor");

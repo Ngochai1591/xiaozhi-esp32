@@ -9,6 +9,7 @@
 #include "robot_profile.h"
 #include "board.h"
 #include "backlight.h"
+#include "quick_state.h"
 
 #include <esp_log.h>
 
@@ -361,6 +362,10 @@ void RobotFaceDisplay::SetupUI() {
                 if (settings_ && !settings_->IsOpen())
                     settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
             },
+            .timer_done = [this]() {
+                if (locked_.load()) ApplyLock(false);
+                phone_.Post("timer", "Hết giờ hẹn", "Đã đếm ngược xong", false);
+            },
         });
         // ---- Phone chrome: status bar (pull down for the quick panel), swipe up to go home
         const lv_font_t* small_icons = icons;
@@ -388,6 +393,11 @@ void RobotFaceDisplay::SetupUI() {
             .reboot = []() {
                 auto& app = Application::GetInstance();
                 app.Schedule([&app]() { app.Reboot(); });
+            },
+            .open_timer = [this]() { home_.OpenTimer(); },
+            .mic_changed = [this]() { mic_end_sent_ = false; },
+            .camera_active = [this]() {
+                return !QuickState::Get().camera_off.load() && AssistantOpen() && !landscape_.load();
             },
         });
     }
@@ -473,6 +483,7 @@ void RobotFaceDisplay::TickPanels() {
     }
     phone_.Tick();
     TickEndChat();
+    TickQuick();
     bool want = show_logs_.load();
     if (want != logs_visible_) {
         logs_visible_ = want;
@@ -543,8 +554,33 @@ void RobotFaceDisplay::ApplyLock(bool on) {
             lock_cover_ = nullptr;
         }
         locked_ = false;
+        awake_ms_ = lv_tick_get();
         home_.GoHome();
         if (backlight) backlight->RestoreBrightness();
+    }
+}
+
+// Quick settings that act over time: "Tắt mic" ends a running chat, "Tự tắt màn" turns
+// the screen off after a while without touches (not in the assistant or the photo frame).
+void RobotFaceDisplay::TickQuick() {
+    auto& q = QuickState::Get();
+    auto state = Application::GetInstance().GetDeviceState();
+    if (q.mic_off.load() && (state == kDeviceStateListening || state == kDeviceStateSpeaking)) {
+        if (!mic_end_sent_) {
+            mic_end_sent_ = true;
+            end_chat_ms_ = lv_tick_get() | 1;
+            end_chat_aborted_ = false;
+        }
+    } else if (state == kDeviceStateIdle) {
+        mic_end_sent_ = false;
+    }
+    int minutes = QuickState::AutolockMinutes(q.autolock.load());
+    if (minutes > 0 && !locked_.load() && state == kDeviceStateIdle && home_.covering() &&
+        !home_.InFrame() && !phone_.shade_open() &&
+        lv_display_get_inactive_time(nullptr) > (uint32_t)minutes * 60000 &&
+        lv_tick_elaps(awake_ms_) > (uint32_t)minutes * 60000) {
+        ESP_LOGI("RobotFace", "auto screen off after %d min", minutes);
+        ApplyLock(true);
     }
 }
 

@@ -22,6 +22,7 @@ class HomeScreen {
 public:
     struct Callbacks {
         std::function<void()> open_settings;
+        std::function<void()> timer_done;   // the countdown reached zero
     };
     void Setup(lv_obj_t* screen, const lv_font_t* icon_font, Callbacks cb);
     // enabled: profile/local switch; idle: device state is Idle. Every ~400 ms.
@@ -40,6 +41,8 @@ public:
     void GoHome();
     // An app or the assistant covers the home screen (the home indicator is shown).
     bool InApp() const { return enabled_ && mode_ != Mode::kHome; }
+    bool InFrame() const { return enabled_ && mode_ == Mode::kFrame; }
+    void OpenTimer() { if (enabled_) Show(Mode::kTimer); }
 
 private:
     enum class Mode { kHome, kAssistant, kFrame, kTimer, kInfo };

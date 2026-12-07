@@ -55,6 +55,9 @@ public:
     void ToggleLock() { lock_req_ = locked_.load() ? 0 : 1; }
     void RequestPowerMenu() { power_req_ = true; }
     bool IsLocked() const { return locked_.load(); }
+    // Notification in the pull-down panel. Thread-safe.
+    void Notify(const std::string& icon, const std::string& title, const std::string& text,
+                bool sound = true) { phone_.Post(icon, title, text, sound); }
     // The assistant listens (wake word, visitor greeting) only while its app is open
     // and the screen is on.
     bool AssistantOpen() const { return !locked_.load() && !home_.covering(); }
@@ -166,6 +169,9 @@ private:
     bool end_chat_aborted_ = false;
     void TickEndChat();
     void ApplyLock(bool on);
+    void TickQuick();
+    bool mic_end_sent_ = false;
+    uint32_t awake_ms_ = 0;          // screen turned on (auto screen-off counts from here too)
     std::atomic<int> lock_req_{-1};
     std::atomic<bool> power_req_{false};
     std::atomic<bool> locked_{false};
