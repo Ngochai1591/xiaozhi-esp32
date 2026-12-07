@@ -7,7 +7,19 @@
 
 #include <esp_log.h>
 
+#include <esp_heap_caps.h>
+
 #include <ctime>
+
+// QR encoder: the Nayuki qrcodegen library is already linked in (bundled by the
+// esp_emote_gfx component). LVGL's own copy (LV_USE_QRCODE) would clash with it,
+// so declare the three functions we need and draw the modules on a canvas.
+extern "C" {
+bool qrcodegen_encodeText(const char* text, uint8_t tempBuffer[], uint8_t qrcode[], int ecl,
+                          int minVersion, int maxVersion, int mask, bool boostEcl);
+int qrcodegen_getSize(const uint8_t qrcode[]);
+bool qrcodegen_getModule(const uint8_t qrcode[], int x, int y);
+}
 
 #define TAG "ExtrasUi"
 
@@ -73,12 +85,12 @@ void ExtrasUi::Setup(const Hooks& hooks) {
     lv_obj_align(qr_card_, LV_ALIGN_CENTER, 0, -40);
     lv_obj_add_flag(qr_card_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(qr_card_, OnQrClick, LV_EVENT_CLICKED, this);
-#if LV_USE_QRCODE
-    qr_ = lv_qrcode_create(qr_card_);
-    lv_qrcode_set_size(qr_, 280);
-    lv_qrcode_set_dark_color(qr_, lv_color_hex(0x13304D));
-    lv_qrcode_set_light_color(qr_, lv_color_white());
-#endif
+    qr_buf_ = heap_caps_malloc(kQrPx * kQrPx * 2, MALLOC_CAP_SPIRAM);
+    if (qr_buf_ != nullptr) {
+        qr_ = lv_canvas_create(qr_card_);
+        lv_canvas_set_buffer(qr_, qr_buf_, kQrPx, kQrPx, LV_COLOR_FORMAT_RGB565);
+        lv_canvas_fill_bg(qr_, lv_color_white(), LV_OPA_COVER);
+    }
     qr_caption_ = lv_label_create(qr_card_);
     lv_obj_set_width(qr_caption_, lv_pct(100));
     lv_label_set_long_mode(qr_caption_, LV_LABEL_LONG_WRAP);
@@ -187,9 +199,7 @@ void ExtrasUi::Tick(bool idle, bool dark) {
         std::lock_guard<std::mutex> lock(qr_mutex_);
         if (qr_pending_) {
             qr_pending_ = false;
-#if LV_USE_QRCODE
-            lv_qrcode_update(qr_, qr_text_.data(), qr_text_.size());
-#endif
+            DrawQr(qr_text_);
             lv_label_set_text(qr_caption_, qr_caption_text_.c_str());
             if (qr_caption_text_.empty()) lv_obj_add_flag(qr_caption_, LV_OBJ_FLAG_HIDDEN);
             else lv_obj_remove_flag(qr_caption_, LV_OBJ_FLAG_HIDDEN);
@@ -209,6 +219,36 @@ void ExtrasUi::Tick(bool idle, bool dark) {
     }
 
     SetIdleBoxVisible(idle && has_idle_content_ && !sleeping_ && !qr_on_);
+}
+
+void ExtrasUi::DrawQr(const std::string& text) {
+    if (qr_ == nullptr) return;
+    constexpr int kBufLen = 3918;   // qrcodegen_BUFFER_LEN_MAX (version 40)
+    uint8_t* qrcode = (uint8_t*)heap_caps_malloc(kBufLen, MALLOC_CAP_SPIRAM);
+    uint8_t* temp = (uint8_t*)heap_caps_malloc(kBufLen, MALLOC_CAP_SPIRAM);
+    lv_canvas_fill_bg(qr_, lv_color_white(), LV_OPA_COVER);
+    // ECC medium (1), versions 1..20, automatic mask (-1)
+    if (qrcode && temp && qrcodegen_encodeText(text.c_str(), temp, qrcode, 1, 1, 20, -1, true)) {
+        int n = qrcodegen_getSize(qrcode);
+        int border = 2;
+        int scale = kQrPx / (n + 2 * border);
+        if (scale < 1) scale = 1;
+        int offset = (kQrPx - n * scale) / 2;
+        lv_color_t dark = lv_color_hex(0x13304D);
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                if (!qrcodegen_getModule(qrcode, x, y)) continue;
+                for (int dy = 0; dy < scale; dy++)
+                    for (int dx = 0; dx < scale; dx++)
+                        lv_canvas_set_px(qr_, offset + x * scale + dx, offset + y * scale + dy, dark, LV_OPA_COVER);
+            }
+        }
+    } else {
+        ESP_LOGW(TAG, "QR: cannot encode %d bytes", (int)text.size());
+    }
+    if (qrcode) heap_caps_free(qrcode);
+    if (temp) heap_caps_free(temp);
+    lv_obj_invalidate(qr_);
 }
 
 void ExtrasUi::ShowQr(const std::string& text, const std::string& caption, int seconds) {

@@ -32,6 +32,9 @@ private:
     void SetIdleBoxVisible(bool on);
     static void OnButton(lv_event_t* e);
     static void OnQrClick(lv_event_t* e);
+    void DrawQr(const std::string& text);
+    static constexpr int kQrPx = 280;
+    void* qr_buf_ = nullptr;
 
     Hooks h_{};
     lv_obj_t* idle_box_ = nullptr;
