@@ -142,3 +142,17 @@ optional; defaults are the clinic receptionist:
 
 Other tools: `self.screen.show_qr {text, caption, seconds}` (callable by the LLM) and
 `self.screen.hide_qr`.
+
+## Home screen (phone-like launcher)
+
+Turned on by the profile (`"home": true`) or the "Màn hình chính" switch in the settings panel.
+Big clock and date, up to 3 info cards from the server, and 8 apps: Trợ lý (the robot face),
+Thời tiết / Lịch / Ghi chú / Tin tức (ask the assistant), Hẹn giờ (countdown, Pomodoro),
+Khung ảnh (the wallpaper full screen with a small clock), Cài đặt. The wake word or a
+conversation opens the assistant; 30 s idle without a touch brings the home screen back.
+
+Server (user-only MCP tools, hidden from the LLM):
+- `self.home.set_widgets {"widgets": "[{\"icon\":\"weather\",\"title\":\"29° · Mưa nhẹ\",\"text\":\"TP.HCM, 25-32°\"}]"}`
+  (icon: weather, calendar, mail, alarm, star, notify, robot, info).
+- `self.home.set_wallpaper {"url": "https://.../photo.jpg"}` (JPEG, max 3 MB; the URL is saved and
+  the picture reloaded after a reboot; an empty url removes it).

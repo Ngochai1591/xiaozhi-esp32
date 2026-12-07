@@ -8,6 +8,7 @@
 
 #include "settings_panel.h"
 #include "extras_ui.h"
+#include "home_screen.h"
 
 #include <atomic>
 #include <functional>
@@ -44,6 +45,9 @@ public:
     bool IsSleeping() const { return extras_.sleeping(); }
     // Landscape: profile "orientation" or the "Màn hình ngang" switch in the settings panel.
     bool IsLandscape() const { return landscape_.load(); }
+    // Phone-like home screen (home_screen.h). Thread-safe.
+    bool SetHomeWidgets(const std::string& json, std::string* error) { return home_.SetWidgetsJson(json, error); }
+    void SetWallpaper(uint8_t* rgb565, int w, int h) { home_.SetWallpaper(rgb565, w, h); }
     // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
     void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
@@ -145,6 +149,8 @@ private:
     void Relayout();
     std::atomic<bool> landscape_{false};
     std::atomic<int> local_orient_{0};
+    std::atomic<int> local_home_{0};
+    HomeScreen home_;
     int applied_orient_ = 0;
     float mouth_h_ = 14.0f;
 };

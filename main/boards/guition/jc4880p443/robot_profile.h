@@ -16,7 +16,8 @@
 //   "idle_info": "Giờ khám: 7:00 - 17:00",   // card shown while idle (\n for a new line)
 //   "buttons": [ {"label": "Giờ khám", "say": "Phòng khám mở cửa lúc mấy giờ?"} ],  // max 4
 //   "sleep": {"from": "21:00", "to": "06:30"}, // screen off + no greeting; null = never
-//   "orientation": "landscape"   // "portrait" | "landscape" | "landscape_flip"; absent = local setting
+//   "orientation": "landscape",  // "portrait" | "landscape" | "landscape_flip"; absent = local setting
+//   "home": true                 // phone-like home screen; the assistant opens from an app; absent = local setting
 // }
 struct QuickButton {
     std::string label;
@@ -32,6 +33,7 @@ struct RobotProfile {
     int sleep_from = -1;   // minutes after midnight, -1 = no sleep
     int sleep_to = -1;
     int orientation = -1;  // -1 = not set (use the local setting), 0 portrait, 1 landscape, 2 landscape flipped
+    int home = -1;         // -1 = not set (local setting), 0 off, 1 on
 };
 
 class RobotProfileStore {
@@ -45,6 +47,7 @@ public:
     bool greet() { return greet_.load(); }                 // lock-free for the camera task
     bool lip_sync() { return lip_sync_.load(); }            // lock-free for the display timer
     int orientation() { return orientation_.load(); }
+    int home() { return home_.load(); }
 
 private:
     bool Parse(const std::string& json, RobotProfile& out, std::string* error);
@@ -54,4 +57,5 @@ private:
     std::atomic<bool> greet_{true};
     std::atomic<bool> lip_sync_{true};
     std::atomic<int> orientation_{-1};
+    std::atomic<int> home_{-1};
 };

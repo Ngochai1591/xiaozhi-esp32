@@ -317,6 +317,7 @@ void RobotFaceDisplay::SetupUI() {
     {
         Settings robot("robot", false);
         local_orient_ = robot.GetInt("orientation", 0);
+        local_home_ = robot.GetInt("home", 0);
     }
     // ---- Profile-driven extras: idle info, quick buttons, QR card, sleep ------
     extras_.Setup({screen, face_, emoji_box_, bottom_bar_, notice_label_});
@@ -328,6 +329,15 @@ void RobotFaceDisplay::SetupUI() {
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
         .get_dark = [this]() { return current_theme_ != nullptr && current_theme_->name() == "dark"; },
         .set_dark = [this](bool on) { if (theme_switch_) theme_switch_(on); },
+        .get_home = [this]() {
+            int p = RobotProfileStore::Instance().home();
+            return (p >= 0 ? p : local_home_.load()) == 1;
+        },
+        .set_home = [this](bool on) {
+            local_home_ = on ? 1 : 0;
+            Settings robot("robot", true);
+            robot.SetInt("home", on ? 1 : 0);
+        },
         .get_landscape = [this]() { return landscape_.load(); },
         .set_landscape = [this](bool on) {
             local_orient_ = on ? 1 : 0;
@@ -335,6 +345,21 @@ void RobotFaceDisplay::SetupUI() {
             robot.SetInt("orientation", on ? 1 : 0);
         },
     });
+    // ---- Phone-like home screen (off unless the profile or the settings switch turns it on)
+    {
+        auto theme = static_cast<LvglTheme*>(current_theme_);
+        const lv_font_t* icons = nullptr;
+        if (theme != nullptr) {
+            if (theme->large_icon_font()) icons = theme->large_icon_font()->font();
+            else if (theme->icon_font()) icons = theme->icon_font()->font();
+        }
+        home_.Setup(screen, icons, HomeScreen::Callbacks{
+            .open_settings = [this]() {
+                if (settings_ && !settings_->IsOpen())
+                    settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            },
+        });
+    }
     // The touch hook is attached in TickPanels() (the touch input may register later).
 
     ApplyStyle();
@@ -399,7 +424,10 @@ void RobotFaceDisplay::TickPanels() {
     }
     {
         const Palette& pal = *static_cast<const Palette*>(PaletteFor());
-        extras_.Tick(Application::GetInstance().GetDeviceState() == kDeviceStateIdle, pal.glow);
+        bool idle = Application::GetInstance().GetDeviceState() == kDeviceStateIdle;
+        int hp = RobotProfileStore::Instance().home();
+        home_.Tick((hp >= 0 ? hp : local_home_.load()) == 1, idle, pal.glow);
+        extras_.Tick(idle && !home_.covering(), pal.glow);
     }
     bool want = show_logs_.load();
     if (want != logs_visible_) {
@@ -465,6 +493,7 @@ void RobotFaceDisplay::Relayout() {
     }
     ApplyStyle();
     extras_.SetLandscape(land);
+    home_.SetLandscape(land);
     look_applied_ = false;
 }
 

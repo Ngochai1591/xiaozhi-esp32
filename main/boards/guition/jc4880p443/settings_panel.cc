@@ -133,6 +133,14 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_dark && cb_.get_dark()) lv_obj_add_state(dark, LV_STATE_CHECKED);
     lv_obj_add_event_cb(dark, OnDark, LV_EVENT_VALUE_CHANGED, this);
 
+    // Phone-like home screen
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Màn hình chính");
+    lv_obj_t* home = lv_switch_create(row);
+    lv_obj_set_size(home, 80, 44);
+    if (cb_.get_home && cb_.get_home()) lv_obj_add_state(home, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(home, OnHome, LV_EVENT_VALUE_CHANGED, this);
+
     // Landscape screen (the robot lies on its side)
     row = MakeRow(card);
     lv_label_set_text(lv_label_create(row), "Màn hình ngang");
@@ -222,6 +230,12 @@ void SettingsPanel::OnDark(lv_event_t* e) {
     auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
     bool on = lv_obj_has_state(static_cast<lv_obj_t*>(lv_event_get_target(e)), LV_STATE_CHECKED);
     if (self->cb_.set_dark) self->cb_.set_dark(on);
+}
+
+void SettingsPanel::OnHome(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    bool on = lv_obj_has_state(static_cast<lv_obj_t*>(lv_event_get_target(e)), LV_STATE_CHECKED);
+    if (self->cb_.set_home) self->cb_.set_home(on);
 }
 
 void SettingsPanel::OnLandscape(lv_event_t* e) {

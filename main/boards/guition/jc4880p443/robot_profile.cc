@@ -60,6 +60,8 @@ bool RobotProfileStore::Parse(const std::string& json, RobotProfile& out, std::s
             p.sleep_from = p.sleep_to = -1;
         }
     }
+    cJSON* home = cJSON_GetObjectItem(root, "home");
+    if (cJSON_IsBool(home)) p.home = cJSON_IsTrue(home) ? 1 : 0;
     cJSON* orient = cJSON_GetObjectItem(root, "orientation");
     if (cJSON_IsString(orient)) {
         std::string o = orient->valuestring;
@@ -82,6 +84,7 @@ void RobotProfileStore::Load() {
         greet_ = p.greet;
         lip_sync_ = p.lip_sync;
         orientation_ = p.orientation;
+        home_ = p.home;
         version_++;
         ESP_LOGI(TAG, "loaded: greet=%d buttons=%d sleep=%d-%d", p.greet, (int)p.buttons.size(), p.sleep_from, p.sleep_to);
     } else {
@@ -98,6 +101,7 @@ bool RobotProfileStore::SetFromJson(const std::string& json, std::string* error)
         greet_ = p.greet;
         lip_sync_ = p.lip_sync;
         orientation_ = p.orientation;
+        home_ = p.home;
         version_++;
     }
     Settings robot("robot", true);

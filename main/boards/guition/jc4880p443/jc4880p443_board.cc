@@ -7,6 +7,7 @@
 #include "lvgl_theme.h"
 #include "presence_detector.h"
 #include "robot_profile.h"
+#include "wallpaper.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -288,6 +289,37 @@ public:
                 return "{\"success\": true}";
             });
 
+        // Home screen data from the server (user-only: hidden from the LLM).
+        mcp_server.AddUserOnlyTool("self.home.set_widgets",
+            "Set the info cards on the home screen: a JSON array (max 3) of {icon, title, text}; "
+            "icon is one of weather, calendar, mail, alarm, star, notify, robot, info.",
+            PropertyList({Property("widgets", kPropertyTypeString)}),
+            [this](const PropertyList& properties) -> ToolResult {
+                std::string err;
+                if (display_ == nullptr || !display_->SetHomeWidgets(properties["widgets"].value<std::string>(), &err)) {
+                    return std::unexpected(err.empty() ? std::string("no display") : err);
+                }
+                return true;
+            });
+        mcp_server.AddUserOnlyTool("self.home.set_wallpaper",
+            "Set the home screen wallpaper / photo frame picture from a JPEG URL (max 3 MB). "
+            "An empty url removes it.",
+            PropertyList({Property("url", kPropertyTypeString)}),
+            [this](const PropertyList& properties) -> ToolResult {
+                std::string url = properties["url"].value<std::string>();
+                {
+                    Settings robot("robot", true);
+                    robot.SetString("wall_url", url);
+                }
+                if (url.empty()) {
+                    if (display_ != nullptr) display_->SetWallpaper(nullptr, 0, 0);
+                    return true;
+                }
+                std::string err;
+                if (!LoadWallpaper(url, display_, &err)) return std::unexpected(err);
+                return true;
+            });
+
         // Staff/debug: live ESP log on the screen instead of the face.
         // User-only, so the admin can toggle it but the LLM (visitors) cannot.
         mcp_server.AddUserOnlyTool("self.screen.show_logs",
@@ -323,6 +355,7 @@ public:
         InitializeCamera();
         InitializeButtons();
         InitializeTools();
+        StartWallpaperRestore(display_);
         if (camera_ != nullptr && display_ != nullptr) {
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();

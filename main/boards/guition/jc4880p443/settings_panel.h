@@ -17,6 +17,8 @@ public:
         std::function<void(bool)> set_dark;
         std::function<bool()> get_landscape;
         std::function<void(bool)> set_landscape;
+        std::function<bool()> get_home;
+        std::function<void(bool)> set_home;
     };
 
     explicit SettingsPanel(Callbacks callbacks) : cb_(std::move(callbacks)) {}
@@ -33,6 +35,7 @@ private:
     static void OnLogs(lv_event_t* e);
     static void OnDark(lv_event_t* e);
     static void OnLandscape(lv_event_t* e);
+    static void OnHome(lv_event_t* e);
     static void OnWifi(lv_event_t* e);
     static void OnClose(lv_event_t* e);
 
