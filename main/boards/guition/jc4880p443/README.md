@@ -163,3 +163,13 @@ Server (user-only MCP tools, hidden from the LLM):
 - `urls`: mảng JSON tối đa 20 ảnh JPEG (mỗi ảnh ≤ 3 MB); mảng rỗng = bỏ hình nền.
 - `interval`: số giây đổi ảnh (30..86400). Danh sách lưu NVS, tự chạy lại sau khi khởi động.
 - `self.home.set_wallpaper {"url": ...}` vẫn dùng được (= 1 ảnh).
+
+### Cử chỉ kiểu điện thoại
+
+- **Thanh trạng thái** (trên cùng): giờ, trạng thái hội thoại (mic / loa) và sóng Wi-Fi.
+  **Kéo xuống** (hoặc chạm) để mở bảng điều khiển nhanh: Giao diện tối, Màn hình chính,
+  Xoay ngang, Hiện log, Wi-Fi, Cài đặt, thanh độ sáng và âm lượng. Kéo lên, chạm ra ngoài
+  hoặc để yên 20 giây là đóng.
+- **Thanh home** (dưới cùng, chỉ hiện khi đang mở app hoặc trợ lý và Màn hình chính đang bật):
+  **vuốt lên** để về màn hình chính. Nếu robot đang nói/nghe thì cuộc trò chuyện được kết thúc.
+- Giữ BOOT hoặc giữ phần trên màn hình 3 giây vẫn mở Cài đặt như cũ.

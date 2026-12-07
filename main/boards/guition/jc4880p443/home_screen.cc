@@ -399,7 +399,15 @@ void HomeScreen::Show(Mode mode) {
 }
 
 void HomeScreen::OpenAssistant() {
+    hold_home_ = false;
     Show(Mode::kAssistant);
+}
+
+void HomeScreen::GoHome() {
+    if (!enabled_) return;
+    hold_home_ = true;
+    hold_home_ms_ = lv_tick_get();
+    Show(Mode::kHome);
 }
 
 void HomeScreen::Ask(const std::string& text) {
@@ -471,7 +479,10 @@ void HomeScreen::Tick(bool enabled, bool idle, bool dark) {
         if (dirty_p) FitWallpaper();
         if (dirty_w) RebuildWidgets();
     }
-    if (!idle) {
+    if (hold_home_ && (idle || lv_tick_elaps(hold_home_ms_) > 6000)) hold_home_ = false;
+    if (!idle && hold_home_) {
+        // the conversation closed by a swipe up is still winding down
+    } else if (!idle) {
         if (mode_ != Mode::kAssistant) Show(Mode::kAssistant);
         assistant_since_ = lv_tick_get();
     } else if (mode_ == Mode::kAssistant && lv_tick_elaps(assistant_since_) > kReturnMs &&

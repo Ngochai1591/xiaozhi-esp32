@@ -9,6 +9,7 @@
 #include "settings_panel.h"
 #include "extras_ui.h"
 #include "home_screen.h"
+#include "phone_ui.h"
 
 #include <atomic>
 #include <functional>
@@ -151,6 +152,10 @@ private:
     std::atomic<int> local_orient_{0};
     std::atomic<int> local_home_{0};
     HomeScreen home_;
+    PhoneUi phone_;
+    uint32_t end_chat_ms_ = 0;        // swipe up: end the conversation (speaking -> abort -> close)
+    bool end_chat_aborted_ = false;
+    void TickEndChat();
     int applied_orient_ = 0;
     float mouth_h_ = 14.0f;
 };

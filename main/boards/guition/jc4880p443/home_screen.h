@@ -32,6 +32,11 @@ public:
     // RGB565 image decoded from a JPEG (takes ownership, heap_caps_free)
     void SetWallpaper(uint8_t* rgb565, int width, int height);
     void OpenAssistant();   // e.g. from the wake word path
+    // Swipe up: back to the home screen (stays there for a few seconds even if the
+    // conversation that is being closed is still busy).
+    void GoHome();
+    // An app or the assistant covers the home screen (the home indicator is shown).
+    bool InApp() const { return enabled_ && mode_ != Mode::kHome; }
 
 private:
     enum class Mode { kHome, kAssistant, kFrame, kTimer };
@@ -72,6 +77,8 @@ private:
     bool dark_ = true;
     std::atomic<bool> covering_{false};
     uint32_t assistant_since_ = 0;    // last time the assistant was busy or opened
+    uint32_t hold_home_ms_ = 0;       // GoHome(): ignore a busy device until this settles
+    bool hold_home_ = false;
     int last_minute_ = -1;
 
     // countdown

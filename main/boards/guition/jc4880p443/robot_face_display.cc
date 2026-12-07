@@ -323,7 +323,7 @@ void RobotFaceDisplay::SetupUI() {
     extras_.Setup({screen, face_, emoji_box_, bottom_bar_, notice_label_});
 
     // ---- Settings: hold the top bar for 3 s ---------------------------------
-    settings_ = std::make_unique<SettingsPanel>(SettingsPanel::Callbacks{
+    SettingsPanel::Callbacks toggles{
         .get_show_logs = [this]() { return show_logs_.load(); },
         .set_show_logs = [this](bool on) { SetShowLogs(on); },
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
@@ -344,7 +344,8 @@ void RobotFaceDisplay::SetupUI() {
             Settings robot("robot", true);
             robot.SetInt("orientation", on ? 1 : 0);
         },
-    });
+    };
+    settings_ = std::make_unique<SettingsPanel>(toggles);
     // ---- Phone-like home screen (off unless the profile or the settings switch turns it on)
     {
         auto theme = static_cast<LvglTheme*>(current_theme_);
@@ -357,6 +358,29 @@ void RobotFaceDisplay::SetupUI() {
             .open_settings = [this]() {
                 if (settings_ && !settings_->IsOpen())
                     settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            },
+        });
+        // ---- Phone chrome: status bar (pull down for the quick panel), swipe up to go home
+        const lv_font_t* small_icons = icons;
+        if (theme != nullptr && theme->icon_font()) small_icons = theme->icon_font()->font();
+        phone_.Setup(lv_obj_get_style_text_font(screen, LV_PART_MAIN), small_icons, PhoneUi::Callbacks{
+            .toggles = toggles,
+            .open_settings = [this]() {
+                if (settings_ && !settings_->IsOpen())
+                    settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            },
+            .swipe_home = [this]() {
+                auto state = Application::GetInstance().GetDeviceState();
+                if (state == kDeviceStateListening || state == kDeviceStateSpeaking) {
+                    end_chat_ms_ = lv_tick_get() | 1;
+                    end_chat_aborted_ = false;
+                }
+                home_.GoHome();
+            },
+            .show_home_bar = [this]() { return home_.InApp(); },
+            .status_color = [this]() -> uint32_t {
+                if (home_.covering()) return 0xE8EEF6;
+                return static_cast<const Palette*>(PaletteFor())->ink;
             },
         });
     }
@@ -429,6 +453,8 @@ void RobotFaceDisplay::TickPanels() {
         home_.Tick((hp >= 0 ? hp : local_home_.load()) == 1, idle, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
     }
+    phone_.Tick();
+    TickEndChat();
     bool want = show_logs_.load();
     if (want != logs_visible_) {
         logs_visible_ = want;
@@ -462,6 +488,33 @@ void RobotFaceDisplay::ApplyOrientation(int orient) {
     ESP_LOGI("RobotFace", "orientation %d (%dx%d)", orient, (int)LV_HOR_RES, (int)LV_VER_RES);
     if (settings_ && settings_->IsOpen()) settings_->Close();
     Relayout();
+    phone_.Relayout();
+}
+
+void RobotFaceDisplay::TickEndChat() {
+    if (end_chat_ms_ == 0) return;
+    if (lv_tick_elaps(end_chat_ms_) > 6000) {
+        end_chat_ms_ = 0;
+        return;
+    }
+    auto& app = Application::GetInstance();
+    auto state = app.GetDeviceState();
+    if (state == kDeviceStateSpeaking) {
+        if (!end_chat_aborted_) {
+            end_chat_aborted_ = true;
+            app.Schedule([&app]() {
+                if (app.GetDeviceState() == kDeviceStateSpeaking) app.AbortSpeaking(kAbortReasonNone);
+            });
+        }
+    } else if (state == kDeviceStateListening) {
+        end_chat_ms_ = 0;
+        // re-check on the main task: toggling from idle would start a new chat
+        app.Schedule([&app]() {
+            if (app.GetDeviceState() == kDeviceStateListening) app.ToggleChatState();
+        });
+    } else if (state == kDeviceStateIdle) {
+        end_chat_ms_ = 0;
+    }
 }
 
 void RobotFaceDisplay::Relayout() {
