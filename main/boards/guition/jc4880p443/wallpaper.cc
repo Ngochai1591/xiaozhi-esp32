@@ -76,26 +76,114 @@ bool LoadWallpaper(const std::string& url, RobotFaceDisplay* display, std::strin
     return true;
 }
 
-void StartWallpaperRestore(RobotFaceDisplay* display) {
-    std::string url;
+// ---------------------------------------------------------------------------
+#include <cJSON.h>
+#include <mutex>
+
+namespace {
+std::mutex g_mutex;
+std::vector<std::string> g_urls;
+int g_interval_s = 300;
+bool g_changed = true;
+
+std::string ToJson(const std::vector<std::string>& urls) {
+    cJSON* arr = cJSON_CreateArray();
+    for (auto& u : urls) cJSON_AddItemToArray(arr, cJSON_CreateString(u.c_str()));
+    char* txt = cJSON_PrintUnformatted(arr);
+    std::string out = txt ? txt : "[]";
+    if (txt) cJSON_free(txt);
+    cJSON_Delete(arr);
+    return out;
+}
+
+std::vector<std::string> FromJson(const std::string& json) {
+    std::vector<std::string> urls;
+    cJSON* arr = cJSON_Parse(json.c_str());
+    if (cJSON_IsArray(arr)) {
+        cJSON* it = nullptr;
+        cJSON_ArrayForEach(it, arr) {
+            if (cJSON_IsString(it) && it->valuestring[0]) urls.push_back(it->valuestring);
+        }
+    }
+    if (arr) cJSON_Delete(arr);
+    return urls;
+}
+}  // namespace
+
+PhotoRotator& PhotoRotator::Instance() {
+    static PhotoRotator rotator;
+    return rotator;
+}
+
+void PhotoRotator::Start(RobotFaceDisplay* display) {
+    display_ = display;
     {
         Settings robot("robot", false);
-        url = robot.GetString("wall_url", "");
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_urls = FromJson(robot.GetString("photos", ""));
+        if (g_urls.empty()) {   // older firmware kept a single wallpaper URL
+            std::string one = robot.GetString("wall_url", "");
+            if (!one.empty()) g_urls.push_back(one);
+        }
+        g_interval_s = robot.GetInt("photo_every", 300);
+        g_changed = true;
     }
-    if (url.empty() || display == nullptr) return;
-    struct Args { RobotFaceDisplay* display; std::string url; };
-    auto* args = new Args{display, url};
-    xTaskCreate([](void* p) {
-        auto* a = static_cast<Args*>(p);
-        for (int i = 0; i < 120 && !WifiManager::GetInstance().IsConnected(); i++) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
+    TaskHandle_t handle = nullptr;
+    xTaskCreate(TaskEntry, "photos", 8192, this, 2, &handle);
+    task_ = handle;
+}
+
+void PhotoRotator::SetPhotos(const std::vector<std::string>& urls, int interval_s) {
+    if (interval_s < 30) interval_s = 30;
+    if (interval_s > 86400) interval_s = 86400;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_urls = urls;
+        g_interval_s = interval_s;
+        g_changed = true;
+    }
+    {
+        Settings robot("robot", true);
+        robot.SetString("photos", ToJson(urls));
+        robot.SetInt("photo_every", interval_s);
+        robot.SetString("wall_url", "");
+    }
+    if (urls.empty() && display_ != nullptr) display_->SetWallpaper(nullptr, 0, 0);
+    if (task_ != nullptr) xTaskNotifyGive((TaskHandle_t)task_);
+}
+
+void PhotoRotator::TaskEntry(void* arg) {
+    static_cast<PhotoRotator*>(arg)->Loop();
+}
+
+void PhotoRotator::Loop() {
+    size_t index = 0;
+    while (true) {
+        if (!WifiManager::GetInstance().IsConnected()) {
+            vTaskDelay(pdMS_TO_TICKS(2000));
+            continue;
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));   // let the server connection settle first
-        if (WifiManager::GetInstance().IsConnected()) {
+        std::string url;
+        int wait_s;
+        size_t count;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            if (g_changed) {
+                index = 0;
+                g_changed = false;
+            }
+            count = g_urls.size();
+            if (count > 0) url = g_urls[index % count];
+            wait_s = g_interval_s;
+        }
+        if (!url.empty()) {
             std::string err;
-            LoadWallpaper(a->url, a->display, &err);
+            if (!LoadWallpaper(url, display_, &err)) wait_s = 30;   // try the next one soon
+            index++;
         }
-        delete a;
-        vTaskDelete(nullptr);
-    }, "wallpaper", 8192, args, 2, nullptr);
+        // one picture (or none): wait until the list changes; a slideshow: until the next photo
+        TickType_t wait = (count <= 1 && !url.empty()) || count == 0 ? portMAX_DELAY : pdMS_TO_TICKS(wait_s * 1000);
+        if (count == 1 && url.empty()) wait = pdMS_TO_TICKS(30000);
+        ulTaskNotifyTake(pdTRUE, wait);
+    }
 }

@@ -16,6 +16,7 @@
 #include "esp_video_init.h"
 
 #include <esp_log.h>
+#include <cJSON.h>
 #include <esp_check.h>
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
@@ -302,21 +303,38 @@ public:
                 return true;
             });
         mcp_server.AddUserOnlyTool("self.home.set_wallpaper",
-            "Set the home screen wallpaper / photo frame picture from a JPEG URL (max 3 MB). "
+            "Set one home screen wallpaper / photo frame picture from a JPEG URL (max 3 MB). "
             "An empty url removes it.",
             PropertyList({Property("url", kPropertyTypeString)}),
-            [this](const PropertyList& properties) -> ToolResult {
+            [](const PropertyList& properties) -> ToolResult {
                 std::string url = properties["url"].value<std::string>();
-                {
-                    Settings robot("robot", true);
-                    robot.SetString("wall_url", url);
+                std::vector<std::string> urls;
+                if (!url.empty()) urls.push_back(url);
+                PhotoRotator::Instance().SetPhotos(urls, 300);
+                return true;
+            });
+        mcp_server.AddUserOnlyTool("self.home.set_photos",
+            "Set the home screen photos as a slideshow: `urls` is a JSON array of JPEG URLs (max 20, "
+            "each max 3 MB); the picture changes every `interval` seconds (30..86400). An empty array "
+            "removes the wallpaper.",
+            PropertyList({
+                Property("urls", kPropertyTypeString),
+                Property("interval", kPropertyTypeInteger, 300, 30, 86400),
+            }),
+            [](const PropertyList& properties) -> ToolResult {
+                std::vector<std::string> urls;
+                cJSON* arr = cJSON_Parse(properties["urls"].value<std::string>().c_str());
+                if (!cJSON_IsArray(arr)) {
+                    if (arr) cJSON_Delete(arr);
+                    return std::unexpected(std::string("urls must be a JSON array of strings"));
                 }
-                if (url.empty()) {
-                    if (display_ != nullptr) display_->SetWallpaper(nullptr, 0, 0);
-                    return true;
+                cJSON* it = nullptr;
+                cJSON_ArrayForEach(it, arr) {
+                    if (urls.size() >= 20) break;
+                    if (cJSON_IsString(it) && it->valuestring[0]) urls.push_back(it->valuestring);
                 }
-                std::string err;
-                if (!LoadWallpaper(url, display_, &err)) return std::unexpected(err);
+                cJSON_Delete(arr);
+                PhotoRotator::Instance().SetPhotos(urls, properties["interval"].value<int>());
                 return true;
             });
 
@@ -355,7 +373,7 @@ public:
         InitializeCamera();
         InitializeButtons();
         InitializeTools();
-        StartWallpaperRestore(display_);
+        PhotoRotator::Instance().Start(display_);
         if (camera_ != nullptr && display_ != nullptr) {
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();

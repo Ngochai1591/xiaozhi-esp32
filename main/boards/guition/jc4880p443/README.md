@@ -156,3 +156,10 @@ Server (user-only MCP tools, hidden from the LLM):
   (icon: weather, calendar, mail, alarm, star, notify, robot, info).
 - `self.home.set_wallpaper {"url": "https://.../photo.jpg"}` (JPEG, max 3 MB; the URL is saved and
   the picture reloaded after a reboot; an empty url removes it).
+
+### Slideshow ảnh (khung ảnh)
+
+`self.home.set_photos` (user-only, server gọi): `{"urls": "[\"http://.../a.jpg\", \"http://.../b.jpg\"]", "interval": 300}`
+- `urls`: mảng JSON tối đa 20 ảnh JPEG (mỗi ảnh ≤ 3 MB); mảng rỗng = bỏ hình nền.
+- `interval`: số giây đổi ảnh (30..86400). Danh sách lưu NVS, tự chạy lại sau khi khởi động.
+- `self.home.set_wallpaper {"url": ...}` vẫn dùng được (= 1 ảnh).
