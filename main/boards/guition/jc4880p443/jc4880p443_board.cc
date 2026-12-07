@@ -8,6 +8,7 @@
 #include "presence_detector.h"
 #include "robot_profile.h"
 #include "wallpaper.h"
+#include "weather.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -205,19 +206,18 @@ private:
     }
 
     void InitializeButtons() {
+        // BOOT works like a phone's power button: press to turn the screen off / on
+        // (the robot stops listening while it is off), hold for the power menu.
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) {
                 EnterWifiConfigMode();
                 return;
             }
-            app.ToggleChatState();
+            if (display_ != nullptr) display_->ToggleLock();
         });
-        // Hold BOOT (about 2 s) to open the on-screen settings.
         boot_button_.OnLongPress([this]() {
-            if (display_ != nullptr) {
-                display_->OpenSettings();
-            }
+            if (display_ != nullptr) display_->RequestPowerMenu();
         });
     }
 
@@ -338,6 +338,48 @@ public:
                 return true;
             });
 
+        // ---- Stand-alone home screen apps (info_apps.h). User-only: the admin sets them.
+        mcp_server.AddUserOnlyTool("self.home.set_location",
+            "Set the location of the weather app: name shown on screen, latitude and longitude "
+            "as decimal strings (e.g. \"10.8231\", \"106.6297\").",
+            PropertyList({
+                Property("name", kPropertyTypeString),
+                Property("lat", kPropertyTypeString),
+                Property("lon", kPropertyTypeString),
+            }),
+            [](const PropertyList& properties) -> ToolResult {
+                std::string name = properties["name"].value<std::string>();
+                double lat = atof(properties["lat"].value<std::string>().c_str());
+                double lon = atof(properties["lon"].value<std::string>().c_str());
+                if (name.empty() || lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0 && lon == 0)) {
+                    return std::unexpected(std::string("need a name and a valid lat/lon"));
+                }
+                WeatherService::Instance().SetLocation(name.substr(0, 40), lat, lon);
+                return true;
+            });
+        auto list_tool = [this, &mcp_server](const char* name, const char* help, const char* prop, int which) {
+            mcp_server.AddUserOnlyTool(name, help,
+                PropertyList({Property(prop, kPropertyTypeString)}),
+                [this, prop, which](const PropertyList& properties) -> ToolResult {
+                    if (display_ == nullptr) return std::unexpected(std::string("no display"));
+                    std::string json = properties[prop].value<std::string>();
+                    std::string err;
+                    auto& apps = display_->apps();
+                    bool ok = which == 0 ? apps.SetEvents(json, &err)
+                            : which == 1 ? apps.SetNotes(json, &err) : apps.SetNews(json, &err);
+                    if (!ok) return std::unexpected(err);
+                    return true;
+                });
+        };
+        list_tool("self.home.set_events",
+            "Calendar app: today's appointments/events as a JSON array (max 12) of "
+            "{time, title, date}; date is YYYY-MM-DD (empty = shown every day).", "events", 0);
+        list_tool("self.home.set_notes",
+            "Notes app: a JSON array (max 12) of {text, meta}; meta is a short line such as a date.",
+            "notes", 1);
+        list_tool("self.home.set_news",
+            "News app: headlines as a JSON array (max 12) of {title, source, time}.", "news", 2);
+
         // Staff/debug: live ESP log on the screen instead of the face.
         // User-only, so the admin can toggle it but the LLM (visitors) cannot.
         mcp_server.AddUserOnlyTool("self.screen.show_logs",
@@ -374,6 +416,9 @@ public:
         InitializeButtons();
         InitializeTools();
         PhotoRotator::Instance().Start(display_);
+        WeatherService::Instance().Start([this](const WeatherData& data) {
+            if (display_ != nullptr) display_->apps().SetWeather(data);
+        });
         if (camera_ != nullptr && display_ != nullptr) {
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();
@@ -394,6 +439,12 @@ public:
             gain_set = true;
         }
         return &audio_codec;
+    }
+
+    // The assistant is its own app: no wake word on the home screen, in other apps or
+    // while the screen is off.
+    virtual bool AcceptsWakeWord() override {
+        return display_ == nullptr || display_->AssistantOpen();
     }
 
     virtual Display* GetDisplay() override {

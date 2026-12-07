@@ -22,6 +22,8 @@ public:
         std::function<void()> swipe_home;       // swipe up on the home indicator
         std::function<bool()> show_home_bar;    // an app or the assistant covers the home screen
         std::function<uint32_t()> status_color; // text colour for the status bar
+        std::function<void()> lock;             // power menu: screen off
+        std::function<void()> reboot;           // power menu: restart
     };
 
     void Setup(const lv_font_t* text_font, const lv_font_t* icon_font, Callbacks cb);
@@ -29,6 +31,9 @@ public:
     void Tick();              // every few hundred ms
     bool shade_open() const { return shade_ != nullptr; }
     void CloseShade(bool animate = true);
+    // Hold BOOT: power menu (screen off / restart / settings / cancel)
+    void ShowPowerMenu();
+    void HidePowerMenu();
 
 private:
     enum Tile { kDark, kHome, kLandscape, kLogs, kWifi, kSettings, kTileCount };
@@ -50,6 +55,7 @@ private:
     static void OnTile(lv_event_t* e);
     static void OnBrightness(lv_event_t* e);
     static void OnVolume(lv_event_t* e);
+    static void OnPowerButton(lv_event_t* e);
 
     Callbacks cb_;
     const lv_font_t* text_font_ = nullptr;
@@ -80,4 +86,5 @@ private:
     int32_t drag_from_ = 0;         // progress when a drag on the panel started
     int32_t target_ = 0;
     uint32_t opened_ms_ = 0;
+    lv_obj_t* power_ = nullptr;     // power menu backdrop
 };

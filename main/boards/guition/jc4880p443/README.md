@@ -173,3 +173,22 @@ Server (user-only MCP tools, hidden from the LLM):
 - **Thanh home** (dưới cùng, chỉ hiện khi đang mở app hoặc trợ lý và Màn hình chính đang bật):
   **vuốt lên** để về màn hình chính. Nếu robot đang nói/nghe thì cuộc trò chuyện được kết thúc.
 - Giữ BOOT hoặc giữ phần trên màn hình 3 giây vẫn mở Cài đặt như cũ.
+
+### Chạy như điện thoại
+
+- Khởi động vào **màn hình chính** (mặc định bật; tắt được trong Cài đặt / bảng kéo xuống).
+- **Trợ lý là một app riêng**: chỉ khi app Trợ lý đang mở thì robot mới nghe wake word và
+  chào khách trước camera. Ở màn hình chính hoặc app khác, wake word bị bỏ qua. Trợ lý mở
+  cho tới khi vuốt lên (không tự quay về).
+- **BOOT = nút nguồn**: bấm để tắt/mở màn hình (tắt thì robot ngừng nghe, chạm không có tác
+  dụng); giữ ~2 giây để mở menu nguồn (Tắt màn hình / Khởi động lại / Cài đặt / Huỷ).
+  Lúc đang khởi động, bấm BOOT vẫn vào chế độ cài Wi-Fi như cũ.
+- App riêng (không qua trợ lý):
+  - **Thời tiết**: robot tự lấy từ Open-Meteo mỗi 30 phút. Vị trí:
+    `self.home.set_location {"name":"TP.HCM","lat":"10.8231","lon":"106.6297"}` (mặc định TP.HCM).
+  - **Lịch**: lịch tháng trên robot + lịch hẹn hôm nay:
+    `self.home.set_events {"events":"[{\"time\":\"08:00\",\"title\":\"Khám tổng quát\",\"date\":\"2026-12-07\"}]"}`
+  - **Ghi chú**: `self.home.set_notes {"notes":"[{\"text\":\"...\",\"meta\":\"Hôm nay\"}]"}`
+  - **Tin tức**: `self.home.set_news {"news":"[{\"title\":\"...\",\"source\":\"VnExpress\",\"time\":\"1 giờ trước\"}]"}`
+  - Tối đa 12 mục mỗi danh sách; lưu NVS. Tất cả là tool user-only (LLM không gọi được).
+  - Màn hình chính tự hiện thẻ thời tiết khi server chưa gửi thẻ nào (`self.home.set_widgets`).

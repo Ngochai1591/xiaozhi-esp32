@@ -21,23 +21,22 @@ constexpr uint32_t kTile = 0x1E2A44;
 constexpr uint32_t kAccent = 0x5EEAD4;
 constexpr uint32_t kText = 0xE8EEF6;
 constexpr uint32_t kMuted = 0x9AA8BA;
-constexpr uint32_t kReturnMs = 30000;   // back to the home screen after this long idle
 
 struct App {
     const char* icon;
     const char* name;
-    int action;        // 0 assistant, 1 ask, 2 timer, 3 frame, 4 settings
-    const char* ask;
+    int action;        // 0 assistant, 1 info app (param), 2 timer, 3 frame, 4 settings
+    int param;
 };
 const App kApps[] = {
-    {MATERIAL_SYMBOLS_ROBOT_2, "Trợ lý", 0, nullptr},
-    {MATERIAL_SYMBOLS_DEVICE_THERMOSTAT, "Thời tiết", 1, "Thời tiết hôm nay thế nào?"},
-    {MATERIAL_SYMBOLS_CALENDAR_MONTH, "Lịch", 1, "Hôm nay tôi có lịch gì?"},
-    {MATERIAL_SYMBOLS_ALARM, "Hẹn giờ", 2, nullptr},
-    {MATERIAL_SYMBOLS_EDIT_SQUARE, "Ghi chú", 1, "Ghi chú giúp tôi một việc"},
-    {MATERIAL_SYMBOLS_NOTIFICATIONS, "Tin tức", 1, "Hôm nay có tin gì mới?"},
-    {MATERIAL_SYMBOLS_IMAGE, "Khung ảnh", 3, nullptr},
-    {MATERIAL_SYMBOLS_SETTINGS, "Cài đặt", 4, nullptr},
+    {MATERIAL_SYMBOLS_ROBOT_2, "Trợ lý", 0, 0},
+    {MATERIAL_SYMBOLS_DEVICE_THERMOSTAT, "Thời tiết", 1, InfoApps::kWeather},
+    {MATERIAL_SYMBOLS_CALENDAR_MONTH, "Lịch", 1, InfoApps::kCalendar},
+    {MATERIAL_SYMBOLS_ALARM, "Hẹn giờ", 2, 0},
+    {MATERIAL_SYMBOLS_EDIT_SQUARE, "Ghi chú", 1, InfoApps::kNotes},
+    {MATERIAL_SYMBOLS_NOTIFICATIONS, "Tin tức", 1, InfoApps::kNews},
+    {MATERIAL_SYMBOLS_IMAGE, "Khung ảnh", 3, 0},
+    {MATERIAL_SYMBOLS_SETTINGS, "Cài đặt", 4, 0},
 };
 
 const char* IconFor(const std::string& name) {
@@ -106,6 +105,7 @@ void HomeScreen::Setup(lv_obj_t* screen, const lv_font_t* icon_font, Callbacks c
     icon_font_ = icon_font;
     cb_ = std::move(cb);
     Build();
+    apps_.Setup(screen_, icon_font_);
     Layout();
 }
 
@@ -232,6 +232,7 @@ void HomeScreen::Layout() {
     }
     lv_obj_set_width(cards_, lv_pct(100));
     lv_obj_set_height(cards_, LV_SIZE_CONTENT);
+    apps_.Layout();
     FitWallpaper();
     RebuildWidgets();
 }
@@ -275,6 +276,10 @@ void HomeScreen::RebuildWidgets() {
         widgets_dirty_ = false;
     }
     lv_obj_clean(cards_);
+    if (list.empty()) {
+        std::string wt, wx;
+        if (apps_.WeatherSummary(&wt, &wx)) list.push_back({"weather", wt, wx});
+    }
     for (auto& w : list) {
         lv_obj_t* card = lv_obj_create(cards_);
         lv_obj_set_size(card, lv_pct(100), LV_SIZE_CONTENT);
@@ -380,8 +385,9 @@ void HomeScreen::FitWallpaper() {
     ESP_LOGI(TAG, "wallpaper %dx%d -> %dx%d", src_w_, src_h_, w, h);
 }
 
-void HomeScreen::Show(Mode mode) {
+void HomeScreen::Show(Mode mode, int info_id) {
     mode_ = mode;
+    info_id_ = mode == Mode::kInfo ? info_id : -1;
     auto vis = [](lv_obj_t* o, bool on) {
         if (on) {
             lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
@@ -393,6 +399,7 @@ void HomeScreen::Show(Mode mode) {
     vis(root_, mode == Mode::kHome);
     vis(frame_, mode == Mode::kFrame);
     vis(timer_, mode == Mode::kTimer);
+    apps_.Show(info_id_);
     covering_ = mode != Mode::kAssistant;
     if (mode == Mode::kAssistant) assistant_since_ = lv_tick_get();
     last_minute_ = -1;
@@ -410,10 +417,6 @@ void HomeScreen::GoHome() {
     Show(Mode::kHome);
 }
 
-void HomeScreen::Ask(const std::string& text) {
-    Show(Mode::kAssistant);
-    Application::GetInstance().Schedule([text]() { Application::GetInstance().WakeWordInvoke(text); });
-}
 
 void HomeScreen::UpdateClock() {
     time_t now = time(nullptr);
@@ -485,12 +488,17 @@ void HomeScreen::Tick(bool enabled, bool idle, bool dark) {
     } else if (!idle) {
         if (mode_ != Mode::kAssistant) Show(Mode::kAssistant);
         assistant_since_ = lv_tick_get();
-    } else if (mode_ == Mode::kAssistant && lv_tick_elaps(assistant_since_) > kReturnMs &&
-               lv_display_get_inactive_time(nullptr) > kReturnMs) {
-        Show(Mode::kHome);
     }
     UpdateClock();
     TickTimer();
+    if (mode_ == Mode::kInfo) apps_.Tick();
+    // weather card on the home screen when the server sends no cards
+    std::string wt, wx;
+    if (apps_.WeatherSummary(&wt, &wx) && wt + wx != weather_title_) {
+        weather_title_ = wt + wx;
+        std::lock_guard<std::mutex> lock(mutex_);
+        widgets_dirty_ = true;
+    }
 }
 
 void HomeScreen::OnApp(lv_event_t* e) {
@@ -502,7 +510,7 @@ void HomeScreen::OnApp(lv_event_t* e) {
     ESP_LOGI(TAG, "app %s", app.name);
     switch (app.action) {
         case 0: self->OpenAssistant(); break;
-        case 1: self->Ask(app.ask); break;
+        case 1: self->Show(Mode::kInfo, app.param); break;
         case 2: self->Show(Mode::kTimer); break;
         case 3: self->Show(Mode::kFrame); break;
         case 4: if (self->cb_.open_settings) self->cb_.open_settings(); break;

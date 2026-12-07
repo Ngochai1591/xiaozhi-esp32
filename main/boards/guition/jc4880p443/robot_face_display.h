@@ -49,7 +49,16 @@ public:
     // Phone-like home screen (home_screen.h). Thread-safe.
     bool SetHomeWidgets(const std::string& json, std::string* error) { return home_.SetWidgetsJson(json, error); }
     void SetWallpaper(uint8_t* rgb565, int w, int h) { home_.SetWallpaper(rgb565, w, h); }
-    // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
+    // Stand-alone apps (info_apps.h). Thread-safe.
+    InfoApps& apps() { return home_.apps(); }
+    // Power button (BOOT). Thread-safe; applied on the LVGL task.
+    void ToggleLock() { lock_req_ = locked_.load() ? 0 : 1; }
+    void RequestPowerMenu() { power_req_ = true; }
+    bool IsLocked() const { return locked_.load(); }
+    // The assistant listens (wake word, visitor greeting) only while its app is open
+    // and the screen is on.
+    bool AssistantOpen() const { return !locked_.load() && !home_.covering(); }
+    // Opens the settings panel (also: hold the top of the screen 3 s).
     void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
     // What the "Giao diện tối" switch does (the board changes the theme on the main task).
@@ -156,6 +165,11 @@ private:
     uint32_t end_chat_ms_ = 0;        // swipe up: end the conversation (speaking -> abort -> close)
     bool end_chat_aborted_ = false;
     void TickEndChat();
+    void ApplyLock(bool on);
+    std::atomic<int> lock_req_{-1};
+    std::atomic<bool> power_req_{false};
+    std::atomic<bool> locked_{false};
+    lv_obj_t* lock_cover_ = nullptr;   // black, swallows touches while the screen is off
     int applied_orient_ = 0;
     float mouth_h_ = 14.0f;
 };

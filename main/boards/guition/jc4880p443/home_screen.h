@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "info_apps.h"
+
 // Phone-like home screen: big clock, info cards from the server, an app grid and a
 // wallpaper that doubles as a photo frame. The robot face (the assistant) opens from the
 // "Trợ lý" app, the wake word or a visitor, and the home screen comes back after a while idle.
@@ -31,7 +33,8 @@ public:
     bool SetWidgetsJson(const std::string& json, std::string* error);
     // RGB565 image decoded from a JPEG (takes ownership, heap_caps_free)
     void SetWallpaper(uint8_t* rgb565, int width, int height);
-    void OpenAssistant();   // e.g. from the wake word path
+    void OpenAssistant();   // the "Trợ lý" app
+    InfoApps& apps() { return apps_; }
     // Swipe up: back to the home screen (stays there for a few seconds even if the
     // conversation that is being closed is still busy).
     void GoHome();
@@ -39,17 +42,16 @@ public:
     bool InApp() const { return enabled_ && mode_ != Mode::kHome; }
 
 private:
-    enum class Mode { kHome, kAssistant, kFrame, kTimer };
+    enum class Mode { kHome, kAssistant, kFrame, kTimer, kInfo };
     struct Widget { std::string icon, title, text; };
 
     void Build();
     void RebuildWidgets();
     void Layout();
-    void Show(Mode mode);
+    void Show(Mode mode, int info_id = -1);
     void UpdateClock();
     void FitWallpaper();
     void TickTimer();
-    void Ask(const std::string& text);
     static void OnApp(lv_event_t* e);
     static void OnFrameClick(lv_event_t* e);
     static void OnTimerButton(lv_event_t* e);
@@ -72,6 +74,9 @@ private:
     lv_obj_t* timer_start_label_ = nullptr;
 
     Mode mode_ = Mode::kHome;
+    int info_id_ = -1;
+    InfoApps apps_;
+    std::string weather_title_;   // shown on the home screen when the server sends no cards
     bool enabled_ = false;
     bool landscape_ = false;
     bool dark_ = true;

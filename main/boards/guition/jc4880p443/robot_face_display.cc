@@ -7,6 +7,8 @@
 #include "config.h"
 #include "log_capture.h"
 #include "robot_profile.h"
+#include "board.h"
+#include "backlight.h"
 
 #include <esp_log.h>
 
@@ -317,7 +319,7 @@ void RobotFaceDisplay::SetupUI() {
     {
         Settings robot("robot", false);
         local_orient_ = robot.GetInt("orientation", 0);
-        local_home_ = robot.GetInt("home", 0);
+        local_home_ = robot.GetInt("home", 1);   // phone-like home screen by default
     }
     // ---- Profile-driven extras: idle info, quick buttons, QR card, sleep ------
     extras_.Setup({screen, face_, emoji_box_, bottom_bar_, notice_label_});
@@ -382,6 +384,11 @@ void RobotFaceDisplay::SetupUI() {
                 if (home_.covering()) return 0xE8EEF6;
                 return static_cast<const Palette*>(PaletteFor())->ink;
             },
+            .lock = [this]() { ApplyLock(true); },
+            .reboot = []() {
+                auto& app = Application::GetInstance();
+                app.Schedule([&app]() { app.Reboot(); });
+            },
         });
     }
     // The touch hook is attached in TickPanels() (the touch input may register later).
@@ -414,6 +421,7 @@ void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
     lv_indev_t* indev = lv_indev_active();
     lv_point_t p = {0, 0};
     if (indev != nullptr) lv_indev_get_point(indev, &p);
+    if (self->locked_.load()) return;   // screen off: touches do nothing
     if (code == LV_EVENT_PRESSED) {
         self->press_start_ms_ = lv_tick_get();
         self->press_fired_ = false;
@@ -448,10 +456,20 @@ void RobotFaceDisplay::TickPanels() {
     }
     {
         const Palette& pal = *static_cast<const Palette*>(PaletteFor());
-        bool idle = Application::GetInstance().GetDeviceState() == kDeviceStateIdle;
+        auto state = Application::GetInstance().GetDeviceState();
+        bool idle = state == kDeviceStateIdle;
+        bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking;
         int hp = RobotProfileStore::Instance().home();
-        home_.Tick((hp >= 0 ? hp : local_home_.load()) == 1, idle, pal.glow);
+        home_.Tick((hp >= 0 ? hp : local_home_.load()) == 1, !talking, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
+    }
+    {
+        int req = lock_req_.exchange(-1);
+        if (req >= 0 && (req == 1) != locked_.load()) ApplyLock(req == 1);
+        if (power_req_.exchange(false)) {
+            if (locked_.load()) ApplyLock(false);
+            phone_.ShowPowerMenu();
+        }
     }
     phone_.Tick();
     TickEndChat();
@@ -489,6 +507,45 @@ void RobotFaceDisplay::ApplyOrientation(int orient) {
     if (settings_ && settings_->IsOpen()) settings_->Close();
     Relayout();
     phone_.Relayout();
+    if (lock_cover_ != nullptr) lv_obj_set_size(lock_cover_, LV_HOR_RES, LV_VER_RES);
+}
+
+void RobotFaceDisplay::ApplyLock(bool on) {
+    auto* backlight = Board::GetInstance().GetBacklight();
+    if (on) {
+        ESP_LOGI("RobotFace", "screen off (power button)");
+        phone_.CloseShade(false);
+        phone_.HidePowerMenu();
+        if (settings_ && settings_->IsOpen()) settings_->Close();
+        home_.GoHome();
+        auto state = Application::GetInstance().GetDeviceState();
+        if (state == kDeviceStateListening || state == kDeviceStateSpeaking) {
+            end_chat_ms_ = lv_tick_get() | 1;
+            end_chat_aborted_ = false;
+        }
+        if (lock_cover_ == nullptr) {
+            lock_cover_ = lv_obj_create(lv_layer_sys());
+            lv_obj_set_style_bg_color(lock_cover_, lv_color_black(), 0);
+            lv_obj_set_style_bg_opa(lock_cover_, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(lock_cover_, 0, 0);
+            lv_obj_set_style_radius(lock_cover_, 0, 0);
+            lv_obj_remove_flag(lock_cover_, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(lock_cover_, LV_OBJ_FLAG_CLICKABLE);
+        }
+        lv_obj_set_size(lock_cover_, LV_HOR_RES, LV_VER_RES);
+        lv_obj_set_pos(lock_cover_, 0, 0);
+        locked_ = true;
+        if (backlight) backlight->SetBrightness(0, false);
+    } else {
+        ESP_LOGI("RobotFace", "screen on (power button)");
+        if (lock_cover_ != nullptr) {
+            lv_obj_delete(lock_cover_);
+            lock_cover_ = nullptr;
+        }
+        locked_ = false;
+        home_.GoHome();
+        if (backlight) backlight->RestoreBrightness();
+    }
 }
 
 void RobotFaceDisplay::TickEndChat() {

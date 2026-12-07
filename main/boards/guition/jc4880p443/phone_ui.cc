@@ -107,6 +107,7 @@ void PhoneUi::Setup(const lv_font_t* text_font, const lv_font_t* icon_font, Call
 void PhoneUi::Relayout() {
     if (top_ == nullptr) return;
     CloseShade(false);
+    HidePowerMenu();
     lv_obj_set_size(top_, LV_HOR_RES, kTopH);
     lv_obj_set_pos(top_, 0, 0);
     lv_obj_set_size(bottom_, LV_HOR_RES, kBottomH);
@@ -143,7 +144,7 @@ void PhoneUi::UpdateStatus() {
 void PhoneUi::Tick() {
     if (top_ == nullptr) return;
     UpdateStatus();
-    bool bar = shade_ == nullptr && cb_.show_home_bar && cb_.show_home_bar();
+    bool bar = shade_ == nullptr && power_ == nullptr && cb_.show_home_bar && cb_.show_home_bar();
     if (bar == lv_obj_has_flag(bottom_, LV_OBJ_FLAG_HIDDEN)) {
         if (bar) lv_obj_remove_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
@@ -501,4 +502,81 @@ void PhoneUi::OnBrightness(lv_event_t* e) {
 void PhoneUi::OnVolume(lv_event_t* e) {
     int v = lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
     if (auto* codec = Board::GetInstance().GetAudioCodec()) codec->SetOutputVolume(v);
+}
+
+// ---------------------------------------------------------------- power menu
+void PhoneUi::ShowPowerMenu() {
+    if (power_ != nullptr) return;
+    CloseShade(false);
+    power_ = Box(lv_layer_top());
+    lv_obj_set_size(power_, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_pos(power_, 0, 0);
+    lv_obj_set_style_bg_color(power_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(power_, LV_OPA_60, 0);
+    lv_obj_add_flag(power_, LV_OBJ_FLAG_CLICKABLE);
+    if (text_font_) lv_obj_set_style_text_font(power_, text_font_, 0);
+    lv_obj_t* card = Box(power_);
+    lv_obj_set_width(card, LV_HOR_RES - 80 < 360 ? LV_HOR_RES - 80 : 360);
+    lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(card, lv_color_hex(kPanel), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_set_style_pad_all(card, 18, 0);
+    lv_obj_set_style_pad_row(card, 12, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(card);
+    lv_obj_t* title = lv_label_create(card);
+    lv_obj_set_width(title, lv_pct(100));
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(kMuted), 0);
+    lv_label_set_text(title, "Nút nguồn");
+    struct Btn { const char* icon; const char* text; int id; };
+    const Btn kButtons[] = {
+        {MATERIAL_SYMBOLS_POWER_SETTINGS_NEW, "Tắt màn hình", 0},
+        {MATERIAL_SYMBOLS_REFRESH, "Khởi động lại", 1},
+        {MATERIAL_SYMBOLS_SETTINGS, "Cài đặt", 2},
+        {MATERIAL_SYMBOLS_CLOSE, "Huỷ", 3},
+    };
+    for (auto& b : kButtons) {
+        lv_obj_t* btn = lv_button_create(card);
+        lv_obj_set_size(btn, lv_pct(100), 72);
+        lv_obj_set_style_radius(btn, 18, 0);
+        lv_obj_set_style_shadow_width(btn, 0, 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(b.id == 3 ? kPanel : kTileOff), 0);
+        lv_obj_set_style_pad_hor(btn, 18, 0);
+        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(btn, 14, 0);
+        lv_obj_set_user_data(btn, (void*)(intptr_t)b.id);
+        lv_obj_add_event_cb(btn, OnPowerButton, LV_EVENT_CLICKED, this);
+        lv_obj_t* icon = lv_label_create(btn);
+        if (icon_font_) lv_obj_set_style_text_font(icon, icon_font_, 0);
+        lv_obj_set_style_text_color(icon, lv_color_hex(b.id == 1 ? 0xF59E0B : kAccent), 0);
+        lv_label_set_text(icon, b.icon);
+        lv_obj_t* label = lv_label_create(btn);
+        lv_obj_set_style_text_color(label, lv_color_hex(kText), 0);
+        lv_label_set_text(label, b.text);
+    }
+    lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void PhoneUi::HidePowerMenu() {
+    if (power_ == nullptr) return;
+    lv_obj_delete_async(power_);
+    power_ = nullptr;
+}
+
+void PhoneUi::OnPowerButton(lv_event_t* e) {
+    auto* self = static_cast<PhoneUi*>(lv_event_get_user_data(e));
+    auto* btn = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    int id = (int)(intptr_t)lv_obj_get_user_data(btn);
+    self->HidePowerMenu();
+    ESP_LOGI(TAG, "power menu %d", id);
+    switch (id) {
+        case 0: if (self->cb_.lock) self->cb_.lock(); break;
+        case 1: if (self->cb_.reboot) self->cb_.reboot(); break;
+        case 2: if (self->cb_.open_settings) self->cb_.open_settings(); break;
+        default: break;
+    }
 }

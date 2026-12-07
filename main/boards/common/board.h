@@ -74,6 +74,9 @@ public:
     virtual std::string GetBoardType() = 0;
     virtual std::string GetUuid() { return uuid_; }
     virtual Backlight* GetBacklight() { return nullptr; }
+    // false: ignore the wake word while idle (e.g. the assistant app is closed or the
+    // screen is off). Boards without such a mode always accept it.
+    virtual bool AcceptsWakeWord() { return true; }
     virtual Led* GetLed();
     virtual AudioCodec* GetAudioCodec() = 0;
     virtual bool GetTemperature(float& esp32temp);

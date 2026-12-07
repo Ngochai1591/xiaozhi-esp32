@@ -136,7 +136,8 @@ void PresenceDetector::Loop() {
             display_->LookAt(gx, gy);
 
             if (!greeted && now - first_seen >= PRESENCE_DWELL_MS && state == kDeviceStateIdle &&
-                RobotProfileStore::Instance().greet() && !display_->IsSleeping()) {
+                RobotProfileStore::Instance().greet() && !display_->IsSleeping() &&
+                display_->AssistantOpen()) {
                 greeted = true;
                 ESP_LOGI(TAG, "greeting visitor");
                 app.WakeWordInvoke(PRESENCE_VISITOR_TEXT);

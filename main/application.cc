@@ -969,6 +969,10 @@ void Application::HandleWakeWordDetectedEvent() {
     ESP_LOGI(TAG, "Wake word detected: %s (state: %d)", wake_word.c_str(), (int)state);
 
     if (state == kDeviceStateIdle) {
+        if (!Board::GetInstance().AcceptsWakeWord()) {
+            ESP_LOGI(TAG, "Wake word ignored: the board does not accept it now");
+            return;
+        }
         BeginWakeWordInvoke(wake_word);
     } else if (state == kDeviceStateNotifying) {
         StopNotification();
