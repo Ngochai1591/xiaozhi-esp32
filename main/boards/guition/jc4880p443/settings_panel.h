@@ -15,10 +15,10 @@ public:
         std::function<void()> reset_wifi;  // reboot into Wi-Fi setup
         std::function<bool()> get_dark;
         std::function<void(bool)> set_dark;
-        std::function<bool()> get_landscape;
-        std::function<void(bool)> set_landscape;
         std::function<bool()> get_home;
         std::function<void(bool)> set_home;
+        std::function<bool()> get_landscape;
+        std::function<void(bool)> set_landscape;
     };
 
     explicit SettingsPanel(Callbacks callbacks) : cb_(std::move(callbacks)) {}

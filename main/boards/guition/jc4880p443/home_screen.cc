@@ -11,6 +11,7 @@
 
 #include <cstring>
 #include <ctime>
+#include <misc/cache/instance/lv_image_cache.h>
 
 #define TAG "HomeScreen"
 
