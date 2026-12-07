@@ -1,4 +1,5 @@
 #include "presence_detector.h"
+#include "robot_profile.h"
 
 #include "application.h"
 #include "config.h"
@@ -128,7 +129,8 @@ void PresenceDetector::Loop() {
 #endif
             display_->LookAt(gx, gy);
 
-            if (!greeted && now - first_seen >= PRESENCE_DWELL_MS && state == kDeviceStateIdle) {
+            if (!greeted && now - first_seen >= PRESENCE_DWELL_MS && state == kDeviceStateIdle &&
+                RobotProfileStore::Instance().greet() && !display_->IsSleeping()) {
                 greeted = true;
                 ESP_LOGI(TAG, "greeting visitor");
                 app.WakeWordInvoke(PRESENCE_VISITOR_TEXT);

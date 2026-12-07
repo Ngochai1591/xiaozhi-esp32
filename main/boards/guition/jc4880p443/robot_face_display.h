@@ -7,6 +7,7 @@
 #include "display/lcd_display.h"
 
 #include "settings_panel.h"
+#include "extras_ui.h"
 
 #include <atomic>
 #include <functional>
@@ -36,6 +37,11 @@ public:
     void SetShowLogs(bool on);
     bool show_logs() const { return show_logs_.load(); }
     // What "Đổi Wi-Fi" in the settings panel does (the board reboots into setup).
+    // QR code card (thread-safe). seconds: how long it stays.
+    void ShowQr(const std::string& text, const std::string& caption, int seconds) { extras_.ShowQr(text, caption, seconds); }
+    void HideQr() { extras_.HideQr(); }
+    // Night sleep from the robot profile: screen off, no greeting.
+    bool IsSleeping() const { return extras_.sleeping(); }
     // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
     void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
@@ -132,4 +138,6 @@ private:
     std::unique_ptr<SettingsPanel> settings_;
     std::function<void()> wifi_reset_;
     std::function<void(bool)> theme_switch_;
+    ExtrasUi extras_;
+    float mouth_h_ = 14.0f;
 };

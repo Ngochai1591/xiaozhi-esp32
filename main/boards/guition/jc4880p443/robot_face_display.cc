@@ -6,6 +6,7 @@
 #include "lvgl_theme.h"
 #include "config.h"
 #include "log_capture.h"
+#include "robot_profile.h"
 
 #include <esp_log.h>
 
@@ -313,6 +314,9 @@ void RobotFaceDisplay::SetupUI() {
         show_logs_ = robot.GetInt("show_logs", 0) != 0;
     }
 
+    // ---- Profile-driven extras: idle info, quick buttons, QR card, sleep ------
+    extras_.Setup({screen, face_, emoji_box_, bottom_bar_, notice_label_});
+
     // ---- Settings: hold the top bar for 3 s ---------------------------------
     settings_ = std::make_unique<SettingsPanel>(SettingsPanel::Callbacks{
         .get_show_logs = [this]() { return show_logs_.load(); },
@@ -378,6 +382,10 @@ void RobotFaceDisplay::TickPanels() {
         }
     }
     if (settings_) settings_->Tick();
+    {
+        const Palette& pal = *static_cast<const Palette*>(PaletteFor());
+        extras_.Tick(Application::GetInstance().GetDeviceState() == kDeviceStateIdle, pal.glow);
+    }
     bool want = show_logs_.load();
     if (want != logs_visible_) {
         logs_visible_ = want;
@@ -680,7 +688,16 @@ void RobotFaceDisplay::Tick() {
     }
 
     if (look_.mouth == Mouth::kTalk) {
-        lv_obj_set_height(mouth_talk_, 14 + (int)(28 * fabsf(sinf(now / 110.0f))));
+        float target;
+        if (RobotProfileStore::Instance().lip_sync()) {
+            // mouth follows the loudness of the voice being played
+            int level = Application::GetInstance().GetAudioService().GetOutputLevel();
+            target = 8.0f + level * 0.46f;               // 8..54 px
+        } else {
+            target = 14.0f + 28.0f * fabsf(sinf(now / 110.0f));
+        }
+        mouth_h_ += (target - mouth_h_) * 0.45f;
+        lv_obj_set_height(mouth_talk_, (int)mouth_h_);
     }
     if (look_.bars) {
         for (int i = 0; i < 5; i++) {

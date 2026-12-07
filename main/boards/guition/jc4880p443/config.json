@@ -15,6 +15,7 @@
                 "CONFIG_KEEP_SERVER_CONNECTION=y",
                 "CONFIG_LV_FONT_MONTSERRAT_14=y",
                 "CONFIG_AUDIO_NOISE_SUPPRESSION=y",
+                "CONFIG_LV_USE_QRCODE=y",
                 "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/v2/16m_jc4880p443.csv\""
             ]
         }

@@ -1,4 +1,6 @@
 #include "audio_service.h"
+
+#include <cmath>
 #include <esp_log.h>
 #include <cstring>
 
@@ -348,6 +350,18 @@ void AudioService::AudioOutputTask() {
             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
         }
 
+        if (!task.pcm.empty()) {
+            // Level for the mouth animation: RMS of this frame, scaled to 0..100.
+            int64_t sum = 0;
+            for (size_t i = 0; i < task.pcm.size(); i += 2) {
+                int32_t v = task.pcm[i];
+                sum += (int64_t)v * v;
+            }
+            float rms = sqrtf((float)sum / (float)((task.pcm.size() + 1) / 2));
+            int level = (int)(rms / 60.0f);   // ~6000 RMS (loud speech) -> 100
+            output_level_.store(level > 100 ? 100 : level, std::memory_order_relaxed);
+            output_level_ms_.store(esp_timer_get_time() / 1000, std::memory_order_relaxed);
+        }
         codec_->OutputData(task.pcm);
 
         /* Update the last output time */
@@ -882,4 +896,9 @@ bool AudioService::InitializeAudioEngine() {
     audio_engine_initialized_ = true;
     audio_engine_->EnableDeviceAec(device_aec_enabled_);
     return true;
+}
+
+int AudioService::GetOutputLevel() const {
+    int64_t age = esp_timer_get_time() / 1000 - output_level_ms_.load(std::memory_order_relaxed);
+    return age > 150 ? 0 : output_level_.load(std::memory_order_relaxed);
 }

@@ -124,6 +124,9 @@ public:
     const std::string& GetLastWakeWord() const;
     std::vector<std::string> GetWakeWords() const;
     bool IsVoiceDetected() const { return voice_detected_; }
+    // Loudness of what the speaker is playing right now, 0..100 (0 when silent
+    // for more than ~150 ms). For mouth animation; cheap to call from any task.
+    int GetOutputLevel() const;
     bool IsIdle();
     bool IsPlaybackIdle();
     bool IsWakeWordRunning() const {
@@ -150,6 +153,8 @@ public:
     void SetModelsList(srmodel_list_t* models_list);
 
 private:
+    std::atomic<int> output_level_{0};
+    std::atomic<int64_t> output_level_ms_{0};
     AudioCodec* codec_ = nullptr;
     AudioServiceCallbacks callbacks_;
     std::unique_ptr<AudioEngine> audio_engine_;

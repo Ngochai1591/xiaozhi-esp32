@@ -107,3 +107,34 @@ URL still downloads and repairs it (see `Application::CheckAssetsVersion`).
 - The admin can toggle it with the user-only MCP tool
   `self.screen.show_logs {"enabled": true|false}`. Volume and brightness also use
   the stock tools `self.audio_speaker.set_volume` and `self.screen.set_brightness`.
+
+## Device profile per agent (role)
+
+The server sends a profile after connecting with the MCP tool `self.robot.set_profile`
+`{"profile": "<json>"}`; the board keeps the last one in NVS (`robot/profile`). Every field is
+optional; defaults are the clinic receptionist:
+
+```json
+{
+  "greet": true,
+  "camera_notice": true,
+  "lip_sync": true,
+  "idle_info": "Giờ khám: 7:00 - 17:00\nThứ 7: 7:00 - 12:00",
+  "buttons": [
+    {"label": "Giờ khám", "say": "Phòng khám mở cửa lúc mấy giờ?"},
+    {"label": "Gọi nhân viên", "say": "[Khách bấm nút Gọi nhân viên]"}
+  ],
+  "sleep": {"from": "21:00", "to": "06:30"}
+}
+```
+
+- `greet`: greet a visitor who stops in front of the camera.
+- `camera_notice`: the camera notice line at the bottom.
+- `lip_sync`: the mouth follows the loudness of the voice (otherwise a fixed animation).
+- `idle_info`: a card shown while idle; `buttons` (max 4): tapping one sends `say` to the server
+  as if the visitor had said it.
+- `sleep`: screen off and no greeting between the two times while idle; a touch or the wake
+  word wakes it.
+
+Other tools: `self.screen.show_qr {text, caption, seconds}` (callable by the LLM) and
+`self.screen.hide_qr`.

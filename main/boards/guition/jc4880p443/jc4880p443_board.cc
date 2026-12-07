@@ -6,6 +6,7 @@
 #include "robot_face_display.h"
 #include "lvgl_theme.h"
 #include "presence_detector.h"
+#include "robot_profile.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -247,6 +248,46 @@ public:
                 return "{\"success\": true, \"restart\": false}";
             });
 
+        // Per-agent device profile (robot_profile.h). Called by the server after connecting;
+        // hidden from the LLM on the server side, like set_identity.
+        mcp_server.AddTool("self.robot.set_profile",
+            "Set the robot's device profile (JSON). Called by the server; do not call it during a conversation.",
+            PropertyList({Property("profile", kPropertyTypeString)}),
+            [](const PropertyList& properties) -> ReturnValue {
+                std::string err;
+                if (!RobotProfileStore::Instance().SetFromJson(properties["profile"].value<std::string>(), &err)) {
+                    return std::string("{\"success\": false, \"message\": \"") + err + "\"}";
+                }
+                return "{\"success\": true}";
+            });
+
+        // Show a QR code on the screen (a booking link, the clinic's Zalo, directions...).
+        mcp_server.AddTool("self.screen.show_qr",
+            "Show a QR code on the robot's screen for the visitor to scan with their phone, for example a "
+            "booking link, a map link or a Zalo/website address. `text` is what the QR code contains (a URL or "
+            "short text, max 300 characters); `caption` is a short line shown under it; `seconds` is how long "
+            "it stays on screen.",
+            PropertyList({
+                Property("text", kPropertyTypeString),
+                Property("caption", kPropertyTypeString, std::string("")),
+                Property("seconds", kPropertyTypeInteger, 60, 5, 600),
+            }),
+            [this](const PropertyList& properties) -> ReturnValue {
+                std::string text = properties["text"].value<std::string>();
+                if (text.empty() || text.size() > 300) {
+                    return "{\"success\": false, \"message\": \"text must be 1-300 bytes\"}";
+                }
+                if (display_ != nullptr) {
+                    display_->ShowQr(text, properties["caption"].value<std::string>(), properties["seconds"].value<int>());
+                }
+                return "{\"success\": true}";
+            });
+        mcp_server.AddTool("self.screen.hide_qr", "Hide the QR code shown on the screen.", PropertyList(),
+            [this](const PropertyList&) -> ReturnValue {
+                if (display_ != nullptr) display_->HideQr();
+                return "{\"success\": true}";
+            });
+
         // Staff/debug: live ESP log on the screen instead of the face.
         // User-only, so the admin can toggle it but the LLM (visitors) cannot.
         mcp_server.AddUserOnlyTool("self.screen.show_logs",
@@ -275,6 +316,7 @@ public:
     }
 
     GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {
+        RobotProfileStore::Instance().Load();
         InitializeI2c();
         InitializeLcd();
         InitializeTouch();
