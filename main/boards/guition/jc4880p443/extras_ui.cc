@@ -153,6 +153,7 @@ void ExtrasUi::SetIdleBoxVisible(bool on) {
         if (hid_bottom_bar_ && h_.bottom_bar) lv_obj_remove_flag(h_.bottom_bar, LV_OBJ_FLAG_HIDDEN);
         hid_bottom_bar_ = false;
     }
+    if (landscape_) return;   // the box has its own column on the right
     int y = on ? kFaceYWithBox : kFaceY;
     if (h_.face) lv_obj_align(h_.face, LV_ALIGN_CENTER, 0, y);
     if (h_.emoji_box) lv_obj_align(h_.emoji_box, LV_ALIGN_CENTER, 0, y);
@@ -249,6 +250,25 @@ void ExtrasUi::DrawQr(const std::string& text) {
     if (qrcode) heap_caps_free(qrcode);
     if (temp) heap_caps_free(temp);
     lv_obj_invalidate(qr_);
+}
+
+void ExtrasUi::SetLandscape(bool on) {
+    landscape_ = on;
+    if (idle_box_ == nullptr) return;
+    if (on) {
+        lv_obj_set_width(idle_box_, 330);
+        lv_obj_align(idle_box_, LV_ALIGN_RIGHT_MID, -20, 24);
+        lv_obj_align(qr_card_, LV_ALIGN_CENTER, 0, 10);
+    } else {
+        lv_obj_set_width(idle_box_, LV_HOR_RES - 32);
+        lv_obj_align(idle_box_, LV_ALIGN_BOTTOM_MID, 0, -40);
+        lv_obj_align(qr_card_, LV_ALIGN_CENTER, 0, -40);
+    }
+    if (!on) {   // portrait: the face moves up while the idle box is shown
+        int y = idle_box_on_ ? kFaceYWithBox : kFaceY;
+        if (h_.face) lv_obj_align(h_.face, LV_ALIGN_CENTER, 0, y);
+        if (h_.emoji_box) lv_obj_align(h_.emoji_box, LV_ALIGN_CENTER, 0, y);
+    }
 }
 
 void ExtrasUi::ShowQr(const std::string& text, const std::string& caption, int seconds) {

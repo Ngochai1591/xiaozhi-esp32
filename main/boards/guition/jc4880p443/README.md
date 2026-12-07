@@ -135,6 +135,10 @@ optional; defaults are the clinic receptionist:
   as if the visitor had said it.
 - `sleep`: screen off and no greeting between the two times while idle; a touch or the wake
   word wakes it.
+- `orientation`: `"portrait"`, `"landscape"` (rotated 90°) or `"landscape_flip"` (270°). Absent:
+  the "Màn hình ngang" switch in the settings panel decides. In landscape the face is on the left,
+  the subtitle and the idle box on the right, and presence detection is off (the camera would
+  see faces sideways).
 
 Other tools: `self.screen.show_qr {text, caption, seconds}` (callable by the LLM) and
 `self.screen.hide_qr`.

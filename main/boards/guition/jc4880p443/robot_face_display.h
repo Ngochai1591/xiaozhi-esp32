@@ -42,6 +42,8 @@ public:
     void HideQr() { extras_.HideQr(); }
     // Night sleep from the robot profile: screen off, no greeting.
     bool IsSleeping() const { return extras_.sleeping(); }
+    // Landscape: profile "orientation" or the "Màn hình ngang" switch in the settings panel.
+    bool IsLandscape() const { return landscape_.load(); }
     // Opens the settings panel (also: hold the top of the screen 3 s, or hold BOOT).
     void OpenSettings();
     void SetWifiResetHandler(std::function<void()> handler) { wifi_reset_ = std::move(handler); }
@@ -139,5 +141,10 @@ private:
     std::function<void()> wifi_reset_;
     std::function<void(bool)> theme_switch_;
     ExtrasUi extras_;
+    void ApplyOrientation(int orient);
+    void Relayout();
+    std::atomic<bool> landscape_{false};
+    std::atomic<int> local_orient_{0};
+    int applied_orient_ = 0;
     float mouth_h_ = 14.0f;
 };

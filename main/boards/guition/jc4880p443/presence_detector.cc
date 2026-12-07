@@ -85,6 +85,12 @@ void PresenceDetector::Loop() {
             continue;  // booting, Wi-Fi setup, activation, upgrade...
         }
 
+        // Lying on its side the camera sees faces sideways and the detector misses
+        // them: no presence detection in landscape.
+        if (display_->IsLandscape()) {
+            continue;
+        }
+
         bool found = false;
         float cx = 0.5f, cy = 0.5f, size = 0, score = 0;
         int64_t t0 = NowMs();

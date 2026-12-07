@@ -15,6 +15,8 @@ public:
         std::function<void()> reset_wifi;  // reboot into Wi-Fi setup
         std::function<bool()> get_dark;
         std::function<void(bool)> set_dark;
+        std::function<bool()> get_landscape;
+        std::function<void(bool)> set_landscape;
     };
 
     explicit SettingsPanel(Callbacks callbacks) : cb_(std::move(callbacks)) {}
@@ -30,6 +32,7 @@ private:
     static void OnBrightness(lv_event_t* e);
     static void OnLogs(lv_event_t* e);
     static void OnDark(lv_event_t* e);
+    static void OnLandscape(lv_event_t* e);
     static void OnWifi(lv_event_t* e);
     static void OnClose(lv_event_t* e);
 

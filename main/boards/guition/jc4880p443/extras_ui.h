@@ -25,6 +25,7 @@ public:
     void ShowQr(const std::string& text, const std::string& caption, int seconds);
     void HideQr();
     bool sleeping() const { return sleeping_.load(); }
+    void SetLandscape(bool on);
 
 private:
     void Rebuild(bool dark);
@@ -52,6 +53,7 @@ private:
     std::atomic<bool> sleeping_{false};
     uint32_t qr_hide_at_ = 0;
     bool qr_on_ = false;
+    bool landscape_ = false;
 
     std::mutex qr_mutex_;
     bool qr_pending_ = false;

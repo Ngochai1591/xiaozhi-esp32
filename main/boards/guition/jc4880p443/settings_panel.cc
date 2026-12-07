@@ -73,15 +73,16 @@ void SettingsPanel::Open(const lv_font_t* font) {
     lv_obj_set_style_text_color(root_, lv_color_hex(kNavy), 0);
 
     lv_obj_t* card = lv_obj_create(root_);
-    lv_obj_set_width(card, LV_HOR_RES - 40);
+    lv_obj_set_width(card, LV_HOR_RES - 40 < 460 ? LV_HOR_RES - 40 : 460);
     lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(card, LV_VER_RES - 30, 0);
     lv_obj_set_style_radius(card, 24, 0);
     lv_obj_set_style_bg_color(card, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_pad_all(card, 24, 0);
     lv_obj_set_style_pad_row(card, 16, 0);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(card, LV_DIR_VER);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_center(card);
 
@@ -131,6 +132,14 @@ void SettingsPanel::Open(const lv_font_t* font) {
     lv_obj_set_size(dark, 80, 44);
     if (cb_.get_dark && cb_.get_dark()) lv_obj_add_state(dark, LV_STATE_CHECKED);
     lv_obj_add_event_cb(dark, OnDark, LV_EVENT_VALUE_CHANGED, this);
+
+    // Landscape screen (the robot lies on its side)
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Màn hình ngang");
+    lv_obj_t* land = lv_switch_create(row);
+    lv_obj_set_size(land, 80, 44);
+    if (cb_.get_landscape && cb_.get_landscape()) lv_obj_add_state(land, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(land, OnLandscape, LV_EVENT_VALUE_CHANGED, this);
 
     // Wi-Fi
     wifi_label_ = lv_label_create(card);
@@ -213,6 +222,14 @@ void SettingsPanel::OnDark(lv_event_t* e) {
     auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
     bool on = lv_obj_has_state(static_cast<lv_obj_t*>(lv_event_get_target(e)), LV_STATE_CHECKED);
     if (self->cb_.set_dark) self->cb_.set_dark(on);
+}
+
+void SettingsPanel::OnLandscape(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    bool on = lv_obj_has_state(static_cast<lv_obj_t*>(lv_event_get_target(e)), LV_STATE_CHECKED);
+    auto set = self->cb_.set_landscape;
+    self->Close();   // the panel is rebuilt for the new screen size next time
+    if (set) set(on);
 }
 
 void SettingsPanel::OnWifi(lv_event_t* e) {

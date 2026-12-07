@@ -314,6 +314,10 @@ void RobotFaceDisplay::SetupUI() {
         show_logs_ = robot.GetInt("show_logs", 0) != 0;
     }
 
+    {
+        Settings robot("robot", false);
+        local_orient_ = robot.GetInt("orientation", 0);
+    }
     // ---- Profile-driven extras: idle info, quick buttons, QR card, sleep ------
     extras_.Setup({screen, face_, emoji_box_, bottom_bar_, notice_label_});
 
@@ -324,6 +328,12 @@ void RobotFaceDisplay::SetupUI() {
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
         .get_dark = [this]() { return current_theme_ != nullptr && current_theme_->name() == "dark"; },
         .set_dark = [this](bool on) { if (theme_switch_) theme_switch_(on); },
+        .get_landscape = [this]() { return landscape_.load(); },
+        .set_landscape = [this](bool on) {
+            local_orient_ = on ? 1 : 0;
+            Settings robot("robot", true);
+            robot.SetInt("orientation", on ? 1 : 0);
+        },
     });
     // The touch hook is attached in TickPanels() (the touch input may register later).
 
@@ -383,6 +393,11 @@ void RobotFaceDisplay::TickPanels() {
     }
     if (settings_) settings_->Tick();
     {
+        int profile_orient = RobotProfileStore::Instance().orientation();
+        int want = profile_orient >= 0 ? profile_orient : local_orient_.load();
+        if (want != applied_orient_) ApplyOrientation(want);
+    }
+    {
         const Palette& pal = *static_cast<const Palette*>(PaletteFor());
         extras_.Tick(Application::GetInstance().GetDeviceState() == kDeviceStateIdle, pal.glow);
     }
@@ -406,6 +421,51 @@ void RobotFaceDisplay::TickPanels() {
             lv_label_set_text(log_label_, text.empty() ? "(waiting for logs...)" : text.c_str());
         }
     }
+}
+
+void RobotFaceDisplay::ApplyOrientation(int orient) {
+    lv_display_t* disp = lv_display_get_default();
+    if (disp == nullptr) return;
+    lv_display_rotation_t rot = orient == 1 ? LV_DISPLAY_ROTATION_90
+                                : orient == 2 ? LV_DISPLAY_ROTATION_270 : LV_DISPLAY_ROTATION_0;
+    lv_display_set_rotation(disp, rot);
+    applied_orient_ = orient;
+    landscape_ = orient != 0;
+    ESP_LOGI("RobotFace", "orientation %d (%dx%d)", orient, (int)LV_HOR_RES, (int)LV_VER_RES);
+    if (settings_ && settings_->IsOpen()) settings_->Close();
+    Relayout();
+}
+
+void RobotFaceDisplay::Relayout() {
+    bool land = landscape_;
+    if (container_) lv_obj_set_size(container_, LV_HOR_RES, LV_VER_RES);
+    if (top_bar_) lv_obj_set_width(top_bar_, LV_HOR_RES);
+    if (status_bar_) lv_obj_set_width(status_bar_, LV_HOR_RES);
+    if (face_) {
+        if (land) {
+            lv_obj_set_size(face_, 440, 400);
+            lv_obj_align(face_, LV_ALIGN_LEFT_MID, 10, 16);
+        } else {
+            lv_obj_set_size(face_, LV_HOR_RES, 430);
+            lv_obj_align(face_, LV_ALIGN_CENTER, 0, -30);
+        }
+    }
+    if (emoji_box_) {
+        if (land) lv_obj_align(emoji_box_, LV_ALIGN_LEFT_MID, 50, 16);
+        else lv_obj_align(emoji_box_, LV_ALIGN_CENTER, 0, -30);
+    }
+    if (chip_) {
+        if (land) lv_obj_align(chip_, LV_ALIGN_TOP_RIGHT, -20, 58);
+        else lv_obj_align(chip_, LV_ALIGN_TOP_MID, 0, 58);
+    }
+    if (notice_label_) lv_obj_align(notice_label_, LV_ALIGN_BOTTOM_MID, 0, -6);
+    if (log_panel_) {
+        lv_obj_set_size(log_panel_, LV_HOR_RES, LV_VER_RES - 56);
+        lv_obj_align(log_panel_, LV_ALIGN_BOTTOM_MID, 0, 0);
+    }
+    ApplyStyle();
+    extras_.SetLandscape(land);
+    look_applied_ = false;
 }
 
 const void* RobotFaceDisplay::PaletteFor() const {
@@ -451,7 +511,7 @@ void RobotFaceDisplay::ApplyStyle() {
     }
     if (notice_label_) lv_obj_set_style_text_color(notice_label_, lv_color_hex(pal.muted), 0);
     if (bottom_bar_) {
-        lv_obj_set_width(bottom_bar_, LV_HOR_RES - 40);
+        lv_obj_set_width(bottom_bar_, landscape_ ? 330 : LV_HOR_RES - 40);
         lv_obj_set_height(bottom_bar_, LV_SIZE_CONTENT);
         lv_obj_set_style_max_height(bottom_bar_, 260, 0);
         lv_obj_set_style_bg_color(bottom_bar_, lv_color_hex(pal.card), 0);
@@ -461,7 +521,8 @@ void RobotFaceDisplay::ApplyStyle() {
         lv_obj_set_style_radius(bottom_bar_, 20, 0);
         lv_obj_set_style_pad_hor(bottom_bar_, 20, 0);
         lv_obj_set_style_pad_ver(bottom_bar_, 14, 0);
-        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
+        if (landscape_) lv_obj_align(bottom_bar_, LV_ALIGN_RIGHT_MID, -20, 30);
+        else lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
     }
     if (bottom_bar_) {
         lv_obj_set_flex_flow(bottom_bar_, LV_FLEX_FLOW_COLUMN);
@@ -472,7 +533,7 @@ void RobotFaceDisplay::ApplyStyle() {
         lv_obj_set_style_text_color(speaker_label_, lv_color_hex(pal.glow ? pal.ink : kAccent), 0);
     }
     if (chat_message_label_) {
-        lv_obj_set_width(chat_message_label_, LV_HOR_RES - 82);
+        lv_obj_set_width(chat_message_label_, landscape_ ? 288 : LV_HOR_RES - 82);
         lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_LEFT, 0);
     }
@@ -816,7 +877,8 @@ void RobotFaceDisplay::SetChatMessage(const char* role, const char* content) {
     LcdDisplay::SetChatMessage(role, content);
     DisplayLockGuard lock(this);
     if (bottom_bar_ != nullptr) {
-        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
+        if (landscape_) lv_obj_align(bottom_bar_, LV_ALIGN_RIGHT_MID, -20, 30);
+        else lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, -54);
     }
 }
 
