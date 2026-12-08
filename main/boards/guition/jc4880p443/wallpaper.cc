@@ -129,7 +129,11 @@ void PhotoRotator::Start(RobotFaceDisplay* display) {
         g_changed = true;
     }
     TaskHandle_t handle = nullptr;
-    xTaskCreate(TaskEntry, "photos", 8192, this, 2, &handle);
+    // Stack in PSRAM: internal RAM is short and the Wi-Fi co-processor driver needs it
+    // (this task only does HTTP and JSON, no flash writes).
+    if (xTaskCreateWithCaps(TaskEntry, "photos", 10 * 1024, this, 2, &handle, MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGE(TAG, "cannot start the photos task");
+    }
     task_ = handle;
 }
 

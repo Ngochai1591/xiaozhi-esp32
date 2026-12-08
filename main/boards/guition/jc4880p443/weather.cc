@@ -4,6 +4,7 @@
 #include "settings.h"
 
 #include <cJSON.h>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -77,7 +78,11 @@ void WeatherService::Start(std::function<void(const WeatherData&)> on_update) {
         }
     }
     TaskHandle_t handle = nullptr;
-    xTaskCreate(TaskEntry, "weather", 8192, this, 2, &handle);
+    // Stack in PSRAM: internal RAM is short and the Wi-Fi co-processor driver needs it
+    // (this task only does HTTP and JSON, no flash writes).
+    if (xTaskCreateWithCaps(TaskEntry, "weather", 10 * 1024, this, 2, &handle, MALLOC_CAP_SPIRAM) != pdPASS) {
+        ESP_LOGE(TAG, "cannot start the weather task");
+    }
     task_ = handle;
 }
 
