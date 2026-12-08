@@ -749,7 +749,12 @@ void RobotFaceDisplay::ApplyStyle() {
     lv_obj_set_style_text_color(screen, text, 0);
     lv_obj_set_style_bg_color(screen, lv_color_hex(pal.bg), 0);
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(pal.bg), 0);
-    if (top_bar_) lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
+    if (top_bar_) {
+        lv_obj_set_style_bg_opa(top_bar_, LV_OPA_TRANSP, 0);
+        // The phone status bar (phone_ui.h) shows the time and Wi-Fi on every screen and
+        // the status chip shows the robot's name: the stock top bar would draw over it.
+        lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
     for (lv_obj_t* l : {network_label_, name_label_, mute_label_, battery_label_, clock_label_, status_label_,
                         notification_label_, chat_message_label_}) {
         if (l) lv_obj_set_style_text_color(l, text, 0);
