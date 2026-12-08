@@ -7,6 +7,7 @@
 #include "board.h"
 #include "quick_state.h"
 #include "ui_skin.h"
+#include "robot_profile.h"
 
 #include <esp_log.h>
 #include <material_symbols.h>
@@ -77,16 +78,13 @@ bool ClockValid(struct tm* t) {
 }
 
 lv_obj_t* SmallLabel(lv_obj_t* parent, const char* text, int32_t width, uint32_t color) {
-    // ~60 % of the 30 px font, wrapped and centred inside `width` (scaled) pixels
+    // 16 px font, wrapped and centred inside `width` pixels
     lv_obj_t* l = lv_label_create(parent);
-    int32_t w = width * 256 / 150;
-    lv_obj_set_width(l, w);
+    lv_obj_set_width(l, width);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
-    lv_obj_set_style_transform_scale(l, 150, 0);
-    lv_obj_set_style_transform_pivot_x(l, w / 2, 0);
-    lv_obj_set_style_transform_pivot_y(l, 0, 0);
+    lv_obj_set_style_text_font(l, CurrentSkin().small, 0);
     lv_label_set_text(l, text);
     return l;
 }
@@ -404,7 +402,7 @@ void PhoneUi::BuildShade() {
         if (icon_font_) lv_obj_set_style_text_font(icon, icon_font_, 0);
         lv_label_set_text(icon, kTileIcons[i]);
         lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 6);
-        lv_obj_t* name = SmallLabel(t, TileName(i).c_str(), tw - 6, kText);
+        lv_obj_t* name = SmallLabel(t, TileName(i).c_str(), tw - 8, kText);
         lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 40);
         tiles_[i] = t;
         tile_names_[i] = name;
@@ -654,7 +652,7 @@ std::string PhoneUi::TileName(int tile) {
         case kCamera: return "Camera";
         case kDark: return "Giao diện tối";
         case kLandscape: return "Xoay ngang";
-        case kStyle: return std::string("Giao diện: ") + StyleName(CurrentStyle());
+        case kStyle: return CurrentStyle() == 2 ? std::string("Giao diện") : std::string(StyleName(CurrentStyle()));
         case kAutolock: {
             int m = QuickState::AutolockMinutes(QuickState::Get().autolock.load());
             return m == 0 ? std::string("Tự tắt màn: Tắt")
@@ -750,18 +748,18 @@ void PhoneUi::OnTile(lv_event_t* e) {
             if (c.set_dark) c.set_dark(!self->TileOn(kDark));
             break;
         case kStyle: {
-            // Windows Phone -> iPhone -> robot face only -> Windows Phone
-            int next = (self->CurrentStyle() + 1) % 3;
-            if (next == 2) {
-                if (c.set_home) c.set_home(false);
-            } else {
-                q.ui_style = next;
-                q.Save();
-                if (c.set_home) c.set_home(true);
+            // Windows Phone <-> iPhone (robot face only: "Màn hình chính" in the settings)
+            int forced = RobotProfileStore::Instance().ui_style();
+            if (forced == 0 || forced == 1) {
+                self->Post("message", "Giao diện do admin chọn", "Đổi trong trang agent của admin", false);
+                break;
             }
-            auto close = next == 2;   // the panel is rebuilt in the new look next time
-            self->CloseShade(false);
-            (void)close;
+            int cur = self->CurrentStyle();
+            // from the robot face: turn the phone shell back on in the last look
+            if (cur != 2) q.ui_style = cur == 0 ? 1 : 0;
+            q.Save();
+            if (c.set_home) c.set_home(true);
+            self->CloseShade(false);   // rebuilt in the new look next time
             return;
         }
         case kLogs:

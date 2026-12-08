@@ -5,6 +5,7 @@
 #include "backlight.h"
 #include "quick_state.h"
 #include "ui_skin.h"
+#include "robot_profile.h"
 
 #include <wifi_manager.h>
 
@@ -290,15 +291,16 @@ int SettingsPanel::CurrentStyle() {
 
 void SettingsPanel::OnStyle(lv_event_t* e) {
     auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
-    int next = (self->CurrentStyle() + 1) % 3;   // Windows Phone -> iPhone -> face -> ...
-    auto& q = QuickState::Get();
-    if (next == 2) {
-        if (self->cb_.set_home) self->cb_.set_home(false);
-    } else {
-        q.ui_style = next;
-        q.Save();
-        if (self->cb_.set_home) self->cb_.set_home(true);
+    // Windows Phone <-> iPhone; robot face only is the "Màn hình chính" switch
+    int forced = RobotProfileStore::Instance().ui_style();
+    if (forced == 0 || forced == 1) {
+        lv_label_set_text(self->style_label_, "Do admin chọn");
+        return;
     }
+    auto& q = QuickState::Get();
+    q.ui_style = EffectiveStyle() == UiStyle::kIos ? 0 : 1;
+    q.Save();
+    if (self->cb_.set_home) self->cb_.set_home(true);
     lv_label_set_text(self->style_label_, StyleName(self->CurrentStyle()));
 }
 
