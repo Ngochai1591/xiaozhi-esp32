@@ -45,7 +45,7 @@ public:
 
 private:
     enum Tile { kWifi, kMic, kSilent, kDnd, kCamera, kDark, kLandscape, kHome, kAutolock,
-                kTimer, kLogs, kSettings, kTileCount };
+                kPtt, kLogs, kSettings, kTileCount };
     struct Note { std::string icon, title, text; };
 
     void OpenShade();

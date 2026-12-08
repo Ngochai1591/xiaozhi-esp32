@@ -199,8 +199,24 @@ Server (user-only MCP tools, hidden from the LLM):
 trả âm lượng cũ), **Không làm phiền** (không chào khách, thông báo không kêu), **Camera**
 (tắt = không nhận diện khuôn mặt), Giao diện tối, Xoay ngang, Màn hình chính, **Tự tắt màn**
 (Tắt / 1 / 5 / 15 phút; không tự tắt khi đang mở Trợ lý hoặc Khung ảnh), Hẹn giờ, Hiện log,
-Cài đặt. Các trạng thái lưu NVS. Thanh trạng thái hiện icon: camera đang theo dõi, mic tắt,
+Cài đặt. (Ô "Hẹn giờ" đã đổi thành **Chạm để nói**, app Hẹn giờ vẫn ở màn hình chính.) Các trạng thái lưu NVS. Thanh trạng thái hiện icon: camera đang theo dõi, mic tắt,
 im lặng, không làm phiền, có thông báo chưa đọc.
 
 Thông báo: hết giờ hẹn (robot tự sáng màn), mất Wi-Fi, hoặc server gửi
 `self.home.notify {"title":"Từ quầy","text":"Mời BS. Lan lên tầng 2"}` (user-only).
+
+### Chỗ đông người
+
+- **Chạm để nói** (ô trong bảng kéo xuống): trong app Trợ lý, chạm vào màn hình để bắt đầu
+  nói, chạm lần nữa để gửi (chế độ dừng thủ công). Robot không phải tự đoán lúc nào bạn nói
+  xong, nên tiếng ồn xung quanh không làm nó nghe mãi.
+- **Độ nhạy mic** (Cài đặt, 18–42 dB, mặc định 37,5): giảm xuống ~30 dB ở chỗ ồn để mic chỉ
+  thu người đứng gần. Áp dụng ngay, lưu NVS.
+- Phía server: tăng ngưỡng VAD và giới hạn độ dài một câu (xem docs của clinic-receptionist).
+
+### Font
+
+Chỉ còn **Be Vietnam Pro** (OFL, đủ tiếng Việt, không nén): 30 px làm font chính
+(`BUILTIN_TEXT_FONT font_bvp_30_4`, file `font_bvp_30_4.c`) và 16 px cho màn hình log.
+Noto basic và Montserrat (thiếu dấu tiếng Việt) đã bỏ; font mặc định của LVGL là UNSCII 8
+(chỉ dùng khi một widget không có font nào). Icon vẫn là Material Symbols.

@@ -826,7 +826,8 @@ elseif(CONFIG_BOARD_TYPE_GENJUTECH_S3_1_54TFT)
     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 elseif(CONFIG_BOARD_TYPE_GUITION_JC4880P443)
     set(BOARD_DIR "guition/jc4880p443")
-    set(BUILTIN_TEXT_FONT font_noto_sans_basic_30_4)
+    # Be Vietnam Pro 30 px (full Vietnamese), compiled from the board dir (font_bvp_30_4.c)
+    set(BUILTIN_TEXT_FONT font_bvp_30_4)
     set(BUILTIN_ICON_FONT font_material_symbols_30_4)
     # No stock emoji: the board draws its own robot face. An emoji pack made in the
     # admin's theme generator replaces the drawn face (see robot_face_display.cc).
@@ -1269,7 +1270,8 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION AND NOT BOARD_NAME MATCHES "^[a-z0-9.-]+$")
         "Invalid BOARD_NAME '${BOARD_NAME}': only lowercase letters, digits, '.' and '-' are allowed"
     )
 endif()
-string(REGEX MATCH "^font_noto_sans_basic_([0-9]+)_([0-9]+)$" _font_match "${BUILTIN_TEXT_FONT}")
+# font_<name>_<size>_<bpp>: the stock Noto fonts, or a board's own font in its directory
+string(REGEX MATCH "^font_[a-z0-9_]+_([0-9]+)_([0-9]+)$" _font_match "${BUILTIN_TEXT_FONT}")
 if(NOT _font_match)
     message(FATAL_ERROR "Unsupported built-in text font name: ${BUILTIN_TEXT_FONT}")
 endif()

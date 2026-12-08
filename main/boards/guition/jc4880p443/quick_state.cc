@@ -20,6 +20,8 @@ void QuickState::Load() {
     camera_off = s.GetInt("q_cam_off", 0) != 0;
     autolock = s.GetInt("q_lock", 0);
     volume_before = s.GetInt("q_vol", 70);
+    ptt = s.GetInt("q_ptt", 0) != 0;
+    mic_gain_x10 = s.GetInt("q_gain", 375);
 }
 
 void QuickState::Save() {
@@ -30,4 +32,6 @@ void QuickState::Save() {
     s.SetInt("q_cam_off", camera_off ? 1 : 0);
     s.SetInt("q_lock", autolock.load());
     s.SetInt("q_vol", volume_before.load());
+    s.SetInt("q_ptt", ptt ? 1 : 0);
+    s.SetInt("q_gain", mic_gain_x10.load());
 }

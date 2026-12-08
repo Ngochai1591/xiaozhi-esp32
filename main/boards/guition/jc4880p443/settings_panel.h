@@ -33,6 +33,8 @@ private:
     static void OnVolume(lv_event_t* e);
     static void OnBrightness(lv_event_t* e);
     static void OnLogs(lv_event_t* e);
+    static void OnMicGain(lv_event_t* e);
+    static void OnMicGainDone(lv_event_t* e);
     static void OnDark(lv_event_t* e);
     static void OnLandscape(lv_event_t* e);
     static void OnHome(lv_event_t* e);
@@ -47,6 +49,7 @@ private:
     lv_obj_t* root_ = nullptr;
     lv_obj_t* volume_value_ = nullptr;
     lv_obj_t* brightness_value_ = nullptr;
+    lv_obj_t* mic_value_ = nullptr;
     lv_obj_t* wifi_label_ = nullptr;
     lv_obj_t* wifi_button_label_ = nullptr;
     bool wifi_armed_ = false;  // first tap arms, second tap resets

@@ -34,7 +34,7 @@ const char* kTileIcons[] = {
     MATERIAL_SYMBOLS_WIFI, MATERIAL_SYMBOLS_MIC_OFF, MATERIAL_SYMBOLS_VOLUME_OFF,
     MATERIAL_SYMBOLS_CANCEL, MATERIAL_SYMBOLS_PHOTO_CAMERA, MATERIAL_SYMBOLS_BRIGHTNESS_6,
     MATERIAL_SYMBOLS_REFRESH, MATERIAL_SYMBOLS_HOME, MATERIAL_SYMBOLS_LOCK,
-    MATERIAL_SYMBOLS_ALARM, MATERIAL_SYMBOLS_MEMORY, MATERIAL_SYMBOLS_SETTINGS,
+    MATERIAL_SYMBOLS_MIC, MATERIAL_SYMBOLS_MEMORY, MATERIAL_SYMBOLS_SETTINGS,
 };
 
 lv_obj_t* Box(lv_obj_t* parent) {
@@ -609,7 +609,7 @@ std::string PhoneUi::TileName(int tile) {
             return m == 0 ? std::string("Tự tắt màn: Tắt")
                           : "Tự tắt màn: " + std::to_string(m) + " phút";
         }
-        case kTimer: return "Hẹn giờ";
+        case kPtt: return "Chạm để nói";
         case kLogs: return "Hiện log";
         default: return "Cài đặt";
     }
@@ -628,6 +628,7 @@ bool PhoneUi::TileOn(int tile) {
         case kLandscape: return c.get_landscape && c.get_landscape();
         case kHome: return c.get_home && c.get_home();
         case kAutolock: return q.autolock.load() > 0;
+        case kPtt: return q.ptt.load();
         case kLogs: return c.get_show_logs && c.get_show_logs();
         default: return false;
     }
@@ -710,12 +711,10 @@ void PhoneUi::OnTile(lv_event_t* e) {
             if (set) set(on);
             return;
         }
-        case kTimer: {
-            auto open = self->cb_.open_timer;
-            self->CloseShade(false);
-            if (open) open();
-            return;
-        }
+        case kPtt:
+            q.ptt = !q.ptt.load();
+            q.Save();
+            break;
         case kWifi:
         case kSettings: {
             auto open = self->cb_.open_settings;

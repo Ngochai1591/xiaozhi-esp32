@@ -153,6 +153,10 @@ private:
     uint32_t log_seq_shown_ = 0;
     uint32_t panel_ticks_ = 0;
     uint32_t press_start_ms_ = 0;
+    lv_point_t press_pt_ = {0, 0};
+    lv_obj_t* ptt_hint_ = nullptr;     // "Chạm để nói" hint on the face
+    std::string ptt_text_;
+    void OnFaceTap();
     bool press_fired_ = false;
     std::unique_ptr<SettingsPanel> settings_;
     std::function<void()> wifi_reset_;

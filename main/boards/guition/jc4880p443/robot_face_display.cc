@@ -17,22 +17,12 @@
 #include <cmath>
 #include <cstring>
 
-// Be Vietnam Pro (OFL), full Vietnamese, converted with lv_font_conv (font_bvp_*.c).
-LV_FONT_DECLARE(font_bvp_30);
+// Be Vietnam Pro (OFL), full Vietnamese, uncompressed (lv_font_conv --no-compress).
+// font_bvp_30_4 is the theme text font (BUILTIN_TEXT_FONT); 16 px for the log view.
+LV_FONT_DECLARE(font_bvp_16_4);
 
 namespace {
 
-// Diagnostics only: Be Vietnam Pro (font_bvp_30.c) did not draw when used as the label
-// font, so the labels keep the stock theme font. Log what a glyph lookup returns.
-void LogBvpFont() {
-    static bool logged = false;
-    if (logged) return;
-    logged = true;
-    lv_font_glyph_dsc_t g = {};
-    bool ok = lv_font_get_glyph_dsc(&font_bvp_30, &g, 0x1EB5 /* ẵ */, 0);
-    ESP_LOGI("RobotFace", "Be Vietnam Pro: glyph ok=%d box=%dx%d", ok, (int)g.box_w,
-             (int)g.box_h);
-}
 
 constexpr uint32_t kNavy = 0x13304D;
 constexpr uint32_t kBackground = 0xF5F8FB;
@@ -305,9 +295,7 @@ void RobotFaceDisplay::SetupUI() {
     log_label_ = lv_label_create(log_panel_);
     lv_obj_set_width(log_label_, lv_pct(100));
     lv_label_set_long_mode(log_label_, LV_LABEL_LONG_WRAP);
-#if LV_FONT_MONTSERRAT_14
-    lv_obj_set_style_text_font(log_label_, &lv_font_montserrat_14, 0);
-#endif
+    lv_obj_set_style_text_font(log_label_, &font_bvp_16_4, 0);
     lv_obj_set_style_text_color(log_label_, lv_color_hex(0x9BE7A0), 0);
     lv_obj_align(log_label_, LV_ALIGN_BOTTOM_LEFT, 0, 0);  // newest line at the bottom
     lv_label_set_text(log_label_, "(waiting for logs...)");
@@ -432,8 +420,20 @@ void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
     lv_point_t p = {0, 0};
     if (indev != nullptr) lv_indev_get_point(indev, &p);
     if (self->locked_.load()) return;   // screen off: touches do nothing
+    if (code == LV_EVENT_RELEASED) {
+        // "Chạm để nói": a short tap on the face (not on a button, not on a panel)
+        int32_t dx = p.x - self->press_pt_.x, dy = p.y - self->press_pt_.y;
+        lv_obj_t* target = indev ? lv_indev_get_active_obj() : nullptr;
+        bool on_face = target == nullptr || (lv_obj_get_screen(target) == lv_screen_active() &&
+                                             !lv_obj_has_class(target, &lv_button_class));
+        if (!self->press_fired_ && on_face && lv_tick_elaps(self->press_start_ms_) < 700 &&
+            dx * dx + dy * dy < 30 * 30) {
+            self->OnFaceTap();
+        }
+    }
     if (code == LV_EVENT_PRESSED) {
         self->press_start_ms_ = lv_tick_get();
+        self->press_pt_ = p;
         self->press_fired_ = false;
         ESP_LOGI("RobotFace", "touch at %d,%d", (int)p.x, (int)p.y);
     } else if (code == LV_EVENT_PRESSING) {
@@ -562,9 +562,55 @@ void RobotFaceDisplay::ApplyLock(bool on) {
 
 // Quick settings that act over time: "Tắt mic" ends a running chat, "Tự tắt màn" turns
 // the screen off after a while without touches (not in the assistant or the photo frame).
+void RobotFaceDisplay::OnFaceTap() {
+    auto& q = QuickState::Get();
+    if (!q.ptt.load() || q.mic_off.load() || !AssistantOpen() || phone_.shade_open()) return;
+    auto& app = Application::GetInstance();
+    auto state = app.GetDeviceState();
+    if (state == kDeviceStateListening) {
+        ESP_LOGI("RobotFace", "tap to talk: send");
+        app.StopListening();
+    } else if (state == kDeviceStateIdle || state == kDeviceStateSpeaking) {
+        ESP_LOGI("RobotFace", "tap to talk: listen");
+        app.StartListening();   // manual stop: the robot waits for the next tap
+    }
+}
+
 void RobotFaceDisplay::TickQuick() {
     auto& q = QuickState::Get();
     auto state = Application::GetInstance().GetDeviceState();
+    {
+        std::string hint;
+        if (q.ptt.load() && !q.mic_off.load() && AssistantOpen()) {
+            if (state == kDeviceStateListening) hint = "Đang nghe... chạm để gửi";
+            else if (state == kDeviceStateSpeaking) hint = "Chạm để ngắt và nói";
+            else if (state == kDeviceStateIdle) hint = "Chạm vào màn hình để nói";
+        }
+        if (hint != ptt_text_) {
+            ptt_text_ = hint;
+            if (ptt_hint_ == nullptr && !hint.empty()) {
+                ptt_hint_ = lv_label_create(lv_screen_active());
+                lv_obj_set_style_bg_opa(ptt_hint_, LV_OPA_COVER, 0);
+                lv_obj_set_style_radius(ptt_hint_, 20, 0);
+                lv_obj_set_style_pad_hor(ptt_hint_, 18, 0);
+                lv_obj_set_style_pad_ver(ptt_hint_, 6, 0);
+            }
+            if (ptt_hint_ != nullptr) {
+                if (hint.empty()) {
+                    lv_obj_add_flag(ptt_hint_, LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    const Palette& pal = *static_cast<const Palette*>(PaletteFor());
+                    bool listening = state == kDeviceStateListening;
+                    lv_obj_set_style_bg_color(ptt_hint_, lv_color_hex(listening ? pal.ink : pal.card), 0);
+                    lv_obj_set_style_text_color(ptt_hint_, lv_color_hex(listening ? pal.bg : pal.ink), 0);
+                    lv_label_set_text(ptt_hint_, hint.c_str());
+                    lv_obj_align(ptt_hint_, LV_ALIGN_TOP_MID, 0, landscape_.load() ? 110 : 120);
+                    lv_obj_remove_flag(ptt_hint_, LV_OBJ_FLAG_HIDDEN);
+                    lv_obj_move_foreground(ptt_hint_);
+                }
+            }
+        }
+    }
     if (q.mic_off.load() && (state == kDeviceStateListening || state == kDeviceStateSpeaking)) {
         if (!mic_end_sent_) {
             mic_end_sent_ = true;
@@ -675,7 +721,7 @@ void RobotFaceDisplay::ApplyStyle() {
         lv_obj_set_style_bg_color(chip_, lv_color_hex(pal.card), 0);
         lv_obj_set_style_border_color(chip_, lv_color_hex(pal.card_border), 0);
     }
-    LogBvpFont();  // labels inherit the theme font set on the screen by LcdDisplay
+    // labels inherit the theme font (Be Vietnam Pro) set on the screen by LcdDisplay
     lv_obj_set_style_text_color(screen, text, 0);
     lv_obj_set_style_bg_color(screen, lv_color_hex(pal.bg), 0);
     if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(pal.bg), 0);

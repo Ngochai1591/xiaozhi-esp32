@@ -3,6 +3,7 @@
 #include "board.h"
 #include "audio_codec.h"
 #include "backlight.h"
+#include "quick_state.h"
 
 #include <wifi_manager.h>
 
@@ -117,6 +118,20 @@ void SettingsPanel::Open(const lv_font_t* font) {
     lv_slider_set_value(slider, brightness, LV_ANIM_OFF);
     lv_obj_add_event_cb(slider, OnBrightness, LV_EVENT_VALUE_CHANGED, this);
 
+    // Mic sensitivity: lower it in a noisy room so only someone close by is heard
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Độ nhạy mic");
+    mic_value_ = lv_label_create(row);
+    lv_obj_set_style_text_color(mic_value_, lv_color_hex(kMuted), 0);
+    int gain = QuickState::Get().mic_gain_x10.load() / 10;
+    lv_label_set_text_fmt(mic_value_, "%d dB", gain);
+    slider = lv_slider_create(card);
+    lv_obj_set_width(slider, lv_pct(100));
+    lv_slider_set_range(slider, 18, 42);
+    lv_slider_set_value(slider, gain, LV_ANIM_OFF);
+    lv_obj_add_event_cb(slider, OnMicGain, LV_EVENT_VALUE_CHANGED, this);
+    lv_obj_add_event_cb(slider, OnMicGainDone, LV_EVENT_RELEASED, this);
+
     // On-screen log
     row = MakeRow(card);
     lv_label_set_text(lv_label_create(row), "Hiện log");
@@ -167,7 +182,7 @@ void SettingsPanel::Close() {
     }
     lv_obj_delete_async(root_);  // may be called from a button inside it
     root_ = nullptr;
-    volume_value_ = brightness_value_ = wifi_label_ = wifi_button_label_ = nullptr;
+    volume_value_ = brightness_value_ = mic_value_ = wifi_label_ = wifi_button_label_ = nullptr;
     wifi_armed_ = false;
 }
 
@@ -218,6 +233,18 @@ void SettingsPanel::OnBrightness(lv_event_t* e) {
     int v = lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
     if (auto* backlight = Board::GetInstance().GetBacklight()) backlight->SetBrightness(v, true);
     lv_label_set_text_fmt(self->brightness_value_, "%d", v);
+}
+
+void SettingsPanel::OnMicGain(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    int v = lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
+    if (auto* codec = Board::GetInstance().GetAudioCodec()) codec->SetInputGain((float)v);
+    QuickState::Get().mic_gain_x10 = v * 10;
+    lv_label_set_text_fmt(self->mic_value_, "%d dB", v);
+}
+
+void SettingsPanel::OnMicGainDone(lv_event_t* e) {
+    QuickState::Get().Save();   // once, when the finger lifts (not on every step)
 }
 
 void SettingsPanel::OnLogs(lv_event_t* e) {

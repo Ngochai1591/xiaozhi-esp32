@@ -451,7 +451,8 @@ public:
         static bool gain_set = false;
         if (!gain_set) {
             // Default ES8311 mic gain (30 dB) is too quiet for the wake word on this board.
-            audio_codec.SetInputGain(AUDIO_INPUT_GAIN_DB);
+            // "Độ nhạy mic" in the settings (default AUDIO_INPUT_GAIN_DB)
+            audio_codec.SetInputGain(QuickState::Get().mic_gain_x10.load() / 10.0f);
             gain_set = true;
         }
         return &audio_codec;
