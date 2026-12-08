@@ -138,7 +138,7 @@ void PhoneUi::Relayout() {
 // ---------------------------------------------------------------- status bar
 void PhoneUi::UpdateStatus() {
     struct tm t;
-    char buf[8] = "";
+    char buf[24] = "";
     if (ClockValid(&t)) snprintf(buf, sizeof(buf), "%02d:%02d", t.tm_hour, t.tm_min);
     if (last_time_ != buf) {
         last_time_ = buf;

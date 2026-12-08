@@ -255,7 +255,7 @@ void InfoApps::BuildWeather(lv_obj_t* body) {
         Label(c, WeatherText(d.code), kMuted, false);
         Label(c, Deg(d.hi) + "/" + Deg(d.lo), kText, false);
     }
-    char buf[48] = "";
+    char buf[96] = "";
     if (w.fetched_at > 0) {
         time_t at = (time_t)w.fetched_at;
         struct tm t;
@@ -315,7 +315,7 @@ void InfoApps::BuildCalendar(lv_obj_t* body) {
     for (int i = 0; i < offset; i++) add("", kText, false);
     for (int d = 1; d <= days; d++) add(std::to_string(d).c_str(), kText, d == now.tm_mday);
 
-    char today[12];
+    char today[40];
     snprintf(today, sizeof(today), "%04d-%02d-%02d", now.tm_year + 1900, now.tm_mon + 1, now.tm_mday);
     std::vector<Item> events;
     {

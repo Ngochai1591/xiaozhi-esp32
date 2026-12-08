@@ -90,7 +90,7 @@ void WeatherService::SetLocation(const std::string& name, double lat, double lon
     }
     Settings robot("robot", true);
     robot.SetString("wx_place", name);
-    char buf[24];
+    char buf[352];
     snprintf(buf, sizeof(buf), "%.4f", lat);
     robot.SetString("wx_lat", buf);
     snprintf(buf, sizeof(buf), "%.4f", lon);
@@ -124,7 +124,7 @@ bool WeatherService::Fetch(WeatherData& out) {
         lat = g_lat;
         lon = g_lon;
     }
-    char url[400];
+    char url[1024];
     snprintf(url, sizeof(url),
              "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
              "&current=temperature_2m,relative_humidity_2m,weather_code"
