@@ -359,6 +359,13 @@ void HomeScreen::BuildMetro() {
     const Skin& sk = CurrentSkin();
     int32_t w = LV_HOR_RES, h = LV_VER_RES;
     home_ = Full(screen_, 0x000000);
+    // Windows Phone 8.1: the wallpaper stays put behind see-through tiles
+    lv_obj_t* img = AddWallImage(home_);
+    lv_obj_set_size(img, w, h);
+    lv_obj_t* dim = Plain(home_);
+    lv_obj_set_size(dim, w, h);
+    lv_obj_set_style_bg_color(dim, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(dim, LV_OPA_20, 0);
     lv_obj_t* sc = Plain(home_);
     lv_obj_set_pos(sc, 0, kTop);
     lv_obj_set_size(sc, w, h - kTop);
@@ -1006,6 +1013,13 @@ void HomeScreen::SetWallpaper(uint8_t* rgb565, int width, int height) {
 }
 
 void HomeScreen::ApplyWallpaper() {
+    // Metro tiles: see-through over a wallpaper, solid on black
+    if (!CurrentSkin().ios) {
+        for (auto& t : tiles_) {
+            if (t.app == kAppPhoto) continue;
+            lv_obj_set_style_bg_opa(t.obj, fit_ != nullptr ? LV_OPA_60 : LV_OPA_COVER, 0);
+        }
+    }
     for (lv_obj_t* img : wall_imgs_) {
         if (fit_ != nullptr) {
             lv_image_set_src(img, &fit_dsc_);
