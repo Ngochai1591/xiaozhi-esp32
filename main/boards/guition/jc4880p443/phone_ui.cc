@@ -371,6 +371,7 @@ void PhoneUi::BuildShade() {
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     shade_time_ = lv_label_create(head);
+    lv_obj_set_style_text_color(shade_time_, lv_color_hex(kText), 0);
     shade_date_ = lv_label_create(head);
     lv_obj_set_style_text_color(shade_date_, lv_color_hex(kMuted), 0);
     shade_wifi_ = lv_label_create(panel_);
@@ -426,6 +427,7 @@ void PhoneUi::BuildShade() {
         lv_obj_set_style_pad_hor(row, 8, 0);
         lv_obj_t* l = lv_label_create(row);
         if (icon_font_) lv_obj_set_style_text_font(l, icon_font_, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(kText), 0);   // the theme gives boxes dark text
         lv_label_set_text(l, icon);
         lv_obj_t* s = lv_slider_create(row);
         lv_obj_set_flex_grow(s, 1);
@@ -531,6 +533,7 @@ void PhoneUi::RebuildNotes() {
         lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
         lv_obj_t* title = lv_label_create(col);
         lv_obj_set_width(title, lv_pct(100));
+        lv_obj_set_style_text_color(title, lv_color_hex(kText), 0);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
         lv_label_set_text(title, n.title.c_str());
         if (!n.text.empty()) {
