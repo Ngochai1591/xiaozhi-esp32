@@ -157,6 +157,7 @@ private:
     lv_obj_t* ptt_hint_ = nullptr;     // "Chạm để nói" hint on the face
     std::string ptt_text_;
     void OnFaceTap();
+    bool HomeEnabled();
     bool press_fired_ = false;
     std::unique_ptr<SettingsPanel> settings_;
     std::function<void()> wifi_reset_;

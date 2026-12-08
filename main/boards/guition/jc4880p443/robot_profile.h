@@ -17,7 +17,8 @@
 //   "buttons": [ {"label": "Giờ khám", "say": "Phòng khám mở cửa lúc mấy giờ?"} ],  // max 4
 //   "sleep": {"from": "21:00", "to": "06:30"}, // screen off + no greeting; null = never
 //   "orientation": "landscape",  // "portrait" | "landscape" | "landscape_flip"; absent = local setting
-//   "home": true                 // phone-like home screen; the assistant opens from an app; absent = local setting
+//   "home": true,                // phone-like home screen; the assistant opens from an app; absent = local setting
+//   "ui_style": "metro"          // "metro" (Windows Phone) | "ios" (iPhone) | "face" (robot face only); absent = local setting
 // }
 struct QuickButton {
     std::string label;
@@ -34,6 +35,7 @@ struct RobotProfile {
     int sleep_to = -1;
     int orientation = -1;  // -1 = not set (use the local setting), 0 portrait, 1 landscape, 2 landscape flipped
     int home = -1;         // -1 = not set (local setting), 0 off, 1 on
+    int ui_style = -1;     // -1 = not set (local setting), 0 metro, 1 ios, 2 face only
 };
 
 class RobotProfileStore {
@@ -48,6 +50,7 @@ public:
     bool lip_sync() { return lip_sync_.load(); }            // lock-free for the display timer
     int orientation() { return orientation_.load(); }
     int home() { return home_.load(); }
+    int ui_style() { return ui_style_.load(); }
 
 private:
     bool Parse(const std::string& json, RobotProfile& out, std::string* error);
@@ -58,4 +61,5 @@ private:
     std::atomic<bool> lip_sync_{true};
     std::atomic<int> orientation_{-1};
     std::atomic<int> home_{-1};
+    std::atomic<int> ui_style_{-1};
 };

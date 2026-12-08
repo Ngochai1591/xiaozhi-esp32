@@ -4,6 +4,7 @@
 #include "audio_codec.h"
 #include "backlight.h"
 #include "quick_state.h"
+#include "ui_skin.h"
 
 #include <wifi_manager.h>
 
@@ -156,6 +157,40 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_home && cb_.get_home()) lv_obj_add_state(home, LV_STATE_CHECKED);
     lv_obj_add_event_cb(home, OnHome, LV_EVENT_VALUE_CHANGED, this);
 
+    // Look: Windows Phone / iPhone / robot face only
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Giao diện");
+    lv_obj_t* sbtn = lv_button_create(row);
+    lv_obj_set_height(sbtn, 56);
+    lv_obj_set_style_radius(sbtn, 14, 0);
+    lv_obj_set_style_shadow_width(sbtn, 0, 0);
+    lv_obj_set_style_bg_color(sbtn, lv_color_hex(kAccent), 0);
+    lv_obj_add_event_cb(sbtn, OnStyle, LV_EVENT_CLICKED, this);
+    style_label_ = lv_label_create(sbtn);
+    lv_obj_set_style_text_color(style_label_, lv_color_white(), 0);
+    lv_label_set_text(style_label_, StyleName(CurrentStyle()));
+    lv_obj_center(style_label_);
+
+    // Accent colour (tiles, toggles, calendar)
+    lv_label_set_text(lv_label_create(card), "Màu nhấn");
+    lv_obj_t* acc = PlainBox(card);
+    lv_obj_set_size(acc, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(acc, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(acc, 10, 0);
+    lv_obj_set_style_pad_row(acc, 10, 0);
+    accents_ = acc;
+    for (int i = 0; i < kAccentCount; i++) {
+        lv_obj_t* sq = lv_obj_create(acc);
+        lv_obj_set_size(sq, 44, 44);
+        lv_obj_set_style_radius(sq, 8, 0);
+        lv_obj_set_style_bg_color(sq, lv_color_hex(AccentColor(i)), 0);
+        lv_obj_set_style_border_color(sq, lv_color_hex(kNavy), 0);
+        lv_obj_set_style_border_width(sq, i == QuickState::Get().accent.load() ? 4 : 0, 0);
+        lv_obj_remove_flag(sq, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_user_data(sq, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(sq, OnAccent, LV_EVENT_CLICKED, this);
+    }
+
     // Landscape screen (the robot lies on its side)
     row = MakeRow(card);
     lv_label_set_text(lv_label_create(row), "Màn hình ngang");
@@ -183,6 +218,7 @@ void SettingsPanel::Close() {
     lv_obj_delete_async(root_);  // may be called from a button inside it
     root_ = nullptr;
     volume_value_ = brightness_value_ = mic_value_ = wifi_label_ = wifi_button_label_ = nullptr;
+    style_label_ = accents_ = nullptr;
     wifi_armed_ = false;
 }
 
@@ -245,6 +281,37 @@ void SettingsPanel::OnMicGain(lv_event_t* e) {
 
 void SettingsPanel::OnMicGainDone(lv_event_t* e) {
     QuickState::Get().Save();   // once, when the finger lifts (not on every step)
+}
+
+int SettingsPanel::CurrentStyle() {
+    if (cb_.get_home && !cb_.get_home()) return 2;
+    return EffectiveStyle() == UiStyle::kIos ? 1 : 0;
+}
+
+void SettingsPanel::OnStyle(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    int next = (self->CurrentStyle() + 1) % 3;   // Windows Phone -> iPhone -> face -> ...
+    auto& q = QuickState::Get();
+    if (next == 2) {
+        if (self->cb_.set_home) self->cb_.set_home(false);
+    } else {
+        q.ui_style = next;
+        q.Save();
+        if (self->cb_.set_home) self->cb_.set_home(true);
+    }
+    lv_label_set_text(self->style_label_, StyleName(self->CurrentStyle()));
+}
+
+void SettingsPanel::OnAccent(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    auto* sq = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    int i = (int)(intptr_t)lv_obj_get_user_data(sq);
+    auto& q = QuickState::Get();
+    q.accent = i;
+    q.Save();
+    for (uint32_t c = 0; c < lv_obj_get_child_count(self->accents_); c++) {
+        lv_obj_set_style_border_width(lv_obj_get_child(self->accents_, c), (int)c == i ? 4 : 0, 0);
+    }
 }
 
 void SettingsPanel::OnLogs(lv_event_t* e) {

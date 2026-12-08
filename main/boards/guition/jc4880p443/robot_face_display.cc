@@ -320,10 +320,7 @@ void RobotFaceDisplay::SetupUI() {
         .reset_wifi = [this]() { if (wifi_reset_) wifi_reset_(); },
         .get_dark = [this]() { return current_theme_ != nullptr && current_theme_->name() == "dark"; },
         .set_dark = [this](bool on) { if (theme_switch_) theme_switch_(on); },
-        .get_home = [this]() {
-            int p = RobotProfileStore::Instance().home();
-            return (p >= 0 ? p : local_home_.load()) == 1;
-        },
+        .get_home = [this]() { return HomeEnabled(); },
         .set_home = [this](bool on) {
             local_home_ = on ? 1 : 0;
             Settings robot("robot", true);
@@ -354,6 +351,11 @@ void RobotFaceDisplay::SetupUI() {
                 if (locked_.load()) ApplyLock(false);
                 phone_.Post("timer", "Hết giờ hẹn", "Đã đếm ngược xong", false);
             },
+            .notifications = [this]() {
+                std::vector<HomeScreen::Note> out;
+                for (auto& n : phone_.Recent(3)) out.push_back({n.first, n.second});
+                return out;
+            },
         });
         // ---- Phone chrome: status bar (pull down for the quick panel), swipe up to go home
         const lv_font_t* small_icons = icons;
@@ -374,7 +376,8 @@ void RobotFaceDisplay::SetupUI() {
             },
             .show_home_bar = [this]() { return home_.InApp(); },
             .status_color = [this]() -> uint32_t {
-                if (home_.covering()) return 0xE8EEF6;
+                uint32_t c = home_.StatusColor();
+                if (c != 0) return c;
                 return static_cast<const Palette*>(PaletteFor())->ink;
             },
             .lock = [this]() { ApplyLock(true); },
@@ -469,8 +472,7 @@ void RobotFaceDisplay::TickPanels() {
         auto state = Application::GetInstance().GetDeviceState();
         bool idle = state == kDeviceStateIdle;
         bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking;
-        int hp = RobotProfileStore::Instance().home();
-        home_.Tick((hp >= 0 ? hp : local_home_.load()) == 1, !talking, pal.glow);
+        home_.Tick(HomeEnabled(), !talking, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
     }
     {
@@ -528,7 +530,7 @@ void RobotFaceDisplay::ApplyLock(bool on) {
         phone_.CloseShade(false);
         phone_.HidePowerMenu();
         if (settings_ && settings_->IsOpen()) settings_->Close();
-        home_.GoHome();
+        home_.ShowLock();
         auto state = Application::GetInstance().GetDeviceState();
         if (state == kDeviceStateListening || state == kDeviceStateSpeaking) {
             end_chat_ms_ = lv_tick_get() | 1;
@@ -555,13 +557,23 @@ void RobotFaceDisplay::ApplyLock(bool on) {
         }
         locked_ = false;
         awake_ms_ = lv_tick_get();
-        home_.GoHome();
+        home_.ShowLock();
         if (backlight) backlight->RestoreBrightness();
     }
 }
 
 // Quick settings that act over time: "Tắt mic" ends a running chat, "Tự tắt màn" turns
 // the screen off after a while without touches (not in the assistant or the photo frame).
+// Phone shell on? The admin's profile ("ui_style", then "home") wins over the local switch.
+bool RobotFaceDisplay::HomeEnabled() {
+    auto& profile = RobotProfileStore::Instance();
+    int style = profile.ui_style();
+    if (style == 2) return false;
+    if (style == 0 || style == 1) return true;
+    int hp = profile.home();
+    return (hp >= 0 ? hp : local_home_.load()) == 1;
+}
+
 void RobotFaceDisplay::OnFaceTap() {
     auto& q = QuickState::Get();
     if (!q.ptt.load() || q.mic_off.load() || !AssistantOpen() || phone_.shade_open()) return;

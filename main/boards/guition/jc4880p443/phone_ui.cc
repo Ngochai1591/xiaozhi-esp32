@@ -6,6 +6,7 @@
 #include "backlight.h"
 #include "board.h"
 #include "quick_state.h"
+#include "ui_skin.h"
 
 #include <esp_log.h>
 #include <material_symbols.h>
@@ -22,11 +23,9 @@ constexpr int32_t kBottomH = 40;       // home indicator / swipe-up zone
 constexpr int32_t kOverlap = 28;       // rounded top of the panel stays off screen
 constexpr int32_t kStartDrag = 12;     // px before a press becomes a drag
 constexpr int32_t kSwipeUp = 50;       // px up on the home indicator to go home
+constexpr int32_t kLeftW = 24;         // left edge zone: swipe right to go back
 constexpr uint32_t kAutoCloseMs = 20000;
 constexpr size_t kMaxNotes = 8;
-constexpr uint32_t kPanel = 0x111827;
-constexpr uint32_t kTileOff = 0x1F2A3C;
-constexpr uint32_t kAccent = 0x5EEAD4;
 constexpr uint32_t kText = 0xE8EEF6;
 constexpr uint32_t kMuted = 0x9AA8BA;
 
@@ -121,6 +120,11 @@ void PhoneUi::Setup(const lv_font_t* text_font, const lv_font_t* icon_font, Call
     lv_obj_align(pill_, LV_ALIGN_CENTER, 0, 4);
     lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
 
+    left_ = Box(lv_layer_top());
+    lv_obj_add_flag(left_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(left_, OnLeft, LV_EVENT_ALL, this);
+    lv_obj_add_flag(left_, LV_OBJ_FLAG_HIDDEN);
+
     Relayout();
     UpdateStatus();
 }
@@ -133,6 +137,8 @@ void PhoneUi::Relayout() {
     lv_obj_set_pos(top_, 0, 0);
     lv_obj_set_size(bottom_, LV_HOR_RES, kBottomH);
     lv_obj_set_pos(bottom_, 0, LV_VER_RES - kBottomH);
+    lv_obj_set_size(left_, kLeftW, LV_VER_RES - kTopH - kBottomH);
+    lv_obj_set_pos(left_, 0, kTopH);
 }
 
 // ---------------------------------------------------------------- status bar
@@ -197,9 +203,18 @@ void PhoneUi::Tick() {
     }
     UpdateStatus();
     bool bar = shade_ == nullptr && power_ == nullptr && cb_.show_home_bar && cb_.show_home_bar();
-    if (bar == lv_obj_has_flag(bottom_, LV_OBJ_FLAG_HIDDEN)) {
-        if (bar) lv_obj_remove_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
+    // both looks: swipe up from the bottom or right from the left edge to go back;
+    // the iPhone look shows the home indicator
+    for (lv_obj_t* zone : {bottom_, left_}) {
+        if (bar == lv_obj_has_flag(zone, LV_OBJ_FLAG_HIDDEN)) {
+            if (bar) lv_obj_remove_flag(zone, LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(zone, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    bool pill = CurrentSkin().ios;
+    if (pill == lv_obj_has_flag(pill_, LV_OBJ_FLAG_HIDDEN)) {
+        if (pill) lv_obj_remove_flag(pill_, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(pill_, LV_OBJ_FLAG_HIDDEN);
     }
     if (shade_ != nullptr && panel_ != nullptr) {
         UpdateShadeInfo();
@@ -266,6 +281,28 @@ void PhoneUi::OnBottom(lv_event_t* e) {
     }
 }
 
+void PhoneUi::OnLeft(lv_event_t* e) {
+    auto* self = static_cast<PhoneUi*>(lv_event_get_user_data(e));
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_point_t p = Point();
+    if (code == LV_EVENT_PRESSED) {
+        self->press_x_ = p.x;
+    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        if (p.x - self->press_x_ >= kSwipeUp) {
+            ESP_LOGI(TAG, "swipe right: back");
+            if (self->cb_.swipe_home) self->cb_.swipe_home();
+        }
+    }
+}
+
+std::vector<std::pair<std::string, std::string>> PhoneUi::Recent(size_t max) const {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (size_t i = 0; i < notes_list_.size() && i < max; i++) {
+        out.push_back({notes_list_[i].title, notes_list_[i].text});
+    }
+    return out;
+}
+
 void PhoneUi::OnPanelDrag(lv_event_t* e) {
     auto* self = static_cast<PhoneUi*>(lv_event_get_user_data(e));
     lv_event_code_t code = lv_event_get_code(e);
@@ -320,9 +357,10 @@ void PhoneUi::BuildShade() {
     lv_obj_add_event_cb(panel_, OnPanelDrag, LV_EVENT_ALL, this);
     lv_obj_set_width(panel_, w);
     lv_obj_set_height(panel_, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(panel_, lv_color_hex(kPanel), 0);
+    const Skin& sk = CurrentSkin();
+    lv_obj_set_style_bg_color(panel_, lv_color_hex(sk.panel_bg), 0);
     lv_obj_set_style_bg_opa(panel_, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(panel_, kOverlap, 0);
+    lv_obj_set_style_radius(panel_, sk.ios ? kOverlap : 0, 0);
     lv_obj_set_style_pad_top(panel_, kOverlap + 12, 0);
     lv_obj_set_style_pad_hor(panel_, 18, 0);
     lv_obj_set_style_pad_bottom(panel_, 4, 0);
@@ -355,7 +393,7 @@ void PhoneUi::BuildShade() {
     for (int i = 0; i < kTileCount; i++) {
         lv_obj_t* t = lv_obj_create(grid);
         lv_obj_set_size(t, tw, th);
-        lv_obj_set_style_radius(t, 20, 0);
+        lv_obj_set_style_radius(t, sk.tile_radius, 0);
         lv_obj_set_style_border_width(t, 0, 0);
         lv_obj_set_style_pad_all(t, 0, 0);
         lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
@@ -396,8 +434,13 @@ void PhoneUi::BuildShade() {
         lv_obj_set_height(s, 14);
         lv_slider_set_range(s, min, 100);
         lv_slider_set_value(s, value, LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(s, lv_color_hex(kTileOff), LV_PART_MAIN);
-        lv_obj_set_style_bg_color(s, lv_color_hex(kAccent), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(s, lv_color_hex(sk.tile_off), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(s, lv_color_hex(sk.accent), LV_PART_INDICATOR);
+        if (!sk.ios) {
+            lv_obj_set_style_radius(s, 0, LV_PART_MAIN);
+            lv_obj_set_style_radius(s, 0, LV_PART_INDICATOR);
+            lv_obj_set_style_radius(s, 0, LV_PART_KNOB);
+        }
         lv_obj_set_style_bg_color(s, lv_color_white(), LV_PART_KNOB);
         lv_obj_add_event_cb(s, cb, LV_EVENT_VALUE_CHANGED, this);
         return s;
@@ -418,7 +461,7 @@ void PhoneUi::BuildShade() {
     lv_obj_set_style_text_color(nt, lv_color_hex(kMuted), 0);
     lv_label_set_text(nt, "Thông báo");
     lv_obj_t* clear = lv_label_create(nhead);
-    lv_obj_set_style_text_color(clear, lv_color_hex(kAccent), 0);
+    lv_obj_set_style_text_color(clear, lv_color_hex(sk.accent), 0);
     lv_label_set_text(clear, "Xoá hết");
     lv_obj_add_flag(clear, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(clear, 16);
@@ -461,6 +504,7 @@ void PhoneUi::BuildShade() {
 
 void PhoneUi::RebuildNotes() {
     if (notes_ == nullptr) return;
+    const Skin& sk = CurrentSkin();
     lv_obj_clean(notes_);
     if (notes_list_.empty()) {
         lv_obj_t* l = lv_label_create(notes_);
@@ -472,16 +516,16 @@ void PhoneUi::RebuildNotes() {
         const Note& n = notes_list_[i];
         lv_obj_t* card = Box(notes_);
         lv_obj_set_size(card, lv_pct(100), LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_color(card, lv_color_hex(kTileOff), 0);
+        lv_obj_set_style_bg_color(card, lv_color_hex(sk.tile_off), 0);
         lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(card, 16, 0);
+        lv_obj_set_style_radius(card, sk.ios ? 16 : 0, 0);
         lv_obj_set_style_pad_all(card, 10, 0);
         lv_obj_set_style_pad_column(card, 12, 0);
         lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_t* icon = lv_label_create(card);
         if (icon_font_) lv_obj_set_style_text_font(icon, icon_font_, 0);
-        lv_obj_set_style_text_color(icon, lv_color_hex(kAccent), 0);
+        lv_obj_set_style_text_color(icon, lv_color_hex(sk.accent), 0);
         lv_label_set_text(icon, NoteIcon(n.icon));
         lv_obj_t* col = Box(card);
         lv_obj_set_flex_grow(col, 1);
@@ -594,6 +638,13 @@ void PhoneUi::UpdateShadeInfo() {
     lv_label_set_text(shade_wifi_, text.c_str());
 }
 
+// 0 Windows Phone, 1 iPhone, 2 robot face only
+int PhoneUi::CurrentStyle() {
+    auto& c = cb_.toggles;
+    if (c.get_home && !c.get_home()) return 2;
+    return EffectiveStyle() == UiStyle::kIos ? 1 : 0;
+}
+
 std::string PhoneUi::TileName(int tile) {
     switch (tile) {
         case kWifi: return "Wi-Fi";
@@ -603,7 +654,7 @@ std::string PhoneUi::TileName(int tile) {
         case kCamera: return "Camera";
         case kDark: return "Giao diện tối";
         case kLandscape: return "Xoay ngang";
-        case kHome: return "Màn hình chính";
+        case kStyle: return std::string("Giao diện: ") + StyleName(CurrentStyle());
         case kAutolock: {
             int m = QuickState::AutolockMinutes(QuickState::Get().autolock.load());
             return m == 0 ? std::string("Tự tắt màn: Tắt")
@@ -626,7 +677,7 @@ bool PhoneUi::TileOn(int tile) {
         case kCamera: return !q.camera_off.load();
         case kDark: return c.get_dark && c.get_dark();
         case kLandscape: return c.get_landscape && c.get_landscape();
-        case kHome: return c.get_home && c.get_home();
+        case kStyle: return CurrentStyle() != 2;
         case kAutolock: return q.autolock.load() > 0;
         case kPtt: return q.ptt.load();
         case kLogs: return c.get_show_logs && c.get_show_logs();
@@ -639,17 +690,17 @@ void PhoneUi::RefreshTiles() {
         lv_obj_t* t = tiles_[i];
         if (t == nullptr) continue;
         bool on = TileOn(i);
-        uint32_t fg = on ? 0x05070C : kText;
-        lv_obj_set_style_bg_color(t, lv_color_hex(on ? kAccent : kTileOff), 0);
+        const Skin& sk = CurrentSkin();
+        uint32_t fg = on ? sk.tile_on_fg : sk.tile_off_fg;
+        lv_obj_set_style_bg_color(t, lv_color_hex(on ? sk.tile_on : sk.tile_off), 0);
         for (uint32_t c = 0; c < lv_obj_get_child_count(t); c++) {
             lv_obj_set_style_text_color(lv_obj_get_child(t, c), lv_color_hex(fg), 0);
         }
     }
-    if (tile_names_[kAutolock] != nullptr) {
-        std::string name = TileName(kAutolock);
-        if (name != lv_label_get_text(tile_names_[kAutolock])) {
-            lv_label_set_text(tile_names_[kAutolock], name.c_str());
-        }
+    for (int i : {kAutolock, kStyle}) {
+        if (tile_names_[i] == nullptr) continue;
+        std::string name = TileName(i);
+        if (name != lv_label_get_text(tile_names_[i])) lv_label_set_text(tile_names_[i], name.c_str());
     }
 }
 
@@ -698,9 +749,21 @@ void PhoneUi::OnTile(lv_event_t* e) {
         case kDark:
             if (c.set_dark) c.set_dark(!self->TileOn(kDark));
             break;
-        case kHome:
-            if (c.set_home) c.set_home(!self->TileOn(kHome));
-            break;
+        case kStyle: {
+            // Windows Phone -> iPhone -> robot face only -> Windows Phone
+            int next = (self->CurrentStyle() + 1) % 3;
+            if (next == 2) {
+                if (c.set_home) c.set_home(false);
+            } else {
+                q.ui_style = next;
+                q.Save();
+                if (c.set_home) c.set_home(true);
+            }
+            auto close = next == 2;   // the panel is rebuilt in the new look next time
+            self->CloseShade(false);
+            (void)close;
+            return;
+        }
         case kLogs:
             if (c.set_show_logs) c.set_show_logs(!self->TileOn(kLogs));
             break;
@@ -753,12 +816,13 @@ void PhoneUi::ShowPowerMenu() {
     lv_obj_set_style_bg_opa(power_, LV_OPA_60, 0);
     lv_obj_add_flag(power_, LV_OBJ_FLAG_CLICKABLE);
     if (text_font_) lv_obj_set_style_text_font(power_, text_font_, 0);
+    const Skin& sk = CurrentSkin();
     lv_obj_t* card = Box(power_);
     lv_obj_set_width(card, LV_HOR_RES - 80 < 360 ? LV_HOR_RES - 80 : 360);
     lv_obj_set_height(card, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(card, lv_color_hex(kPanel), 0);
+    lv_obj_set_style_bg_color(card, lv_color_hex(sk.panel_bg), 0);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 24, 0);
+    lv_obj_set_style_radius(card, sk.ios ? 24 : 0, 0);
     lv_obj_set_style_pad_all(card, 18, 0);
     lv_obj_set_style_pad_row(card, 12, 0);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
@@ -779,9 +843,9 @@ void PhoneUi::ShowPowerMenu() {
     for (auto& b : kButtons) {
         lv_obj_t* btn = lv_button_create(card);
         lv_obj_set_size(btn, lv_pct(100), 72);
-        lv_obj_set_style_radius(btn, 18, 0);
+        lv_obj_set_style_radius(btn, sk.ios ? 18 : 0, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(b.id == 3 ? kPanel : kTileOff), 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(b.id == 3 ? sk.panel_bg : sk.tile_off), 0);
         lv_obj_set_style_pad_hor(btn, 18, 0);
         lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -790,7 +854,7 @@ void PhoneUi::ShowPowerMenu() {
         lv_obj_add_event_cb(btn, OnPowerButton, LV_EVENT_CLICKED, this);
         lv_obj_t* icon = lv_label_create(btn);
         if (icon_font_) lv_obj_set_style_text_font(icon, icon_font_, 0);
-        lv_obj_set_style_text_color(icon, lv_color_hex(b.id == 1 ? 0xF59E0B : kAccent), 0);
+        lv_obj_set_style_text_color(icon, lv_color_hex(b.id == 1 ? 0xF59E0B : sk.accent), 0);
         lv_label_set_text(icon, b.icon);
         lv_obj_t* label = lv_label_create(btn);
         lv_obj_set_style_text_color(label, lv_color_hex(kText), 0);

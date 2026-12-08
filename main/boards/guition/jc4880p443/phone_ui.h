@@ -42,9 +42,11 @@ public:
     // Thread-safe. icon: "timer", "wifi", "message", "weather" or anything else.
     void Post(const std::string& icon, const std::string& title, const std::string& text,
               bool sound = true);
+    // newest notifications (title, text), for the lock screen. LVGL task.
+    std::vector<std::pair<std::string, std::string>> Recent(size_t max) const;
 
 private:
-    enum Tile { kWifi, kMic, kSilent, kDnd, kCamera, kDark, kLandscape, kHome, kAutolock,
+    enum Tile { kWifi, kMic, kSilent, kDnd, kCamera, kDark, kLandscape, kStyle, kAutolock,
                 kPtt, kLogs, kSettings, kTileCount };
     struct Note { std::string icon, title, text; };
 
@@ -59,9 +61,11 @@ private:
     void UpdateShadeInfo();
     bool TileOn(int tile);
     std::string TileName(int tile);
+    int CurrentStyle();
 
     static void OnTop(lv_event_t* e);
     static void OnBottom(lv_event_t* e);
+    static void OnLeft(lv_event_t* e);
     static void OnPanelDrag(lv_event_t* e);
     static void OnBackdrop(lv_event_t* e);
     static void OnTile(lv_event_t* e);
@@ -81,12 +85,14 @@ private:
     lv_obj_t* icons_ = nullptr;
     lv_obj_t* bottom_ = nullptr;
     lv_obj_t* pill_ = nullptr;
+    lv_obj_t* left_ = nullptr;      // left edge: swipe right to go back
     std::string last_time_, last_icons_;
     uint32_t last_color_ = 0;
     bool wifi_seen_ = false, wifi_was_up_ = false;
 
     // gesture
     int32_t press_y_ = 0;
+    int32_t press_x_ = 0;
     bool dragging_ = false;
 
     // quick panel

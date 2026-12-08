@@ -220,3 +220,21 @@ Chỉ còn **Be Vietnam Pro** (OFL, đủ tiếng Việt, không nén): 30 px l�
 (`BUILTIN_TEXT_FONT font_bvp_30_4`, file `font_bvp_30_4.c`) và 16 px cho màn hình log.
 Noto basic và Montserrat (thiếu dấu tiếng Việt) đã bỏ; font mặc định của LVGL là UNSCII 8
 (chỉ dùng khi một widget không có font nào). Icon vẫn là Material Symbols.
+
+### Hai kiểu giao diện: Windows Phone / iPhone
+
+Chọn ở ô **Giao diện** trong bảng kéo xuống (Windows Phone → iPhone → Mặt robot), dòng
+**Giao diện** trong Cài đặt, hoặc từ admin theo agent: profile `"ui_style": "metro" | "ios" | "face"`
+(ưu tiên hơn lựa chọn trên máy). **Màu nhấn** (8 màu Windows Phone) chọn trong Cài đặt.
+Đổi là dựng lại ngay, không cần khởi động lại; chỉ kiểu đang dùng được dựng (không tốn RAM).
+
+| | Windows Phone | iPhone |
+|---|---|---|
+| Màn hình khoá | giờ to góc dưới trái, lịch hẹn kế tiếp | giờ to giữa, thẻ thông báo |
+| Màn hình chính | live tile (tự lật: thời tiết, lịch, tin, thẻ của server) | widget thời tiết + lịch, lưới icon, dock |
+| App | nền đen, tiêu đề nhỏ + chữ mảnh lớn | nền sáng, danh sách bo góc |
+| Kéo xuống | Action Center phẳng, màu nhấn | Control Center bo tròn |
+
+- Khởi động và mỗi lần bật lại màn hình (BOOT, tự tắt màn) đều vào **màn hình khoá**; vuốt lên để mở.
+- Trong app: **vuốt từ đáy lên** hoặc **vuốt từ mép trái sang phải** để về màn hình chính.
+- Font chữ mảnh: Be Vietnam Pro Light 96 px (chỉ số và `: ° - /`) và 42 px (chữ thường tiếng Việt).
