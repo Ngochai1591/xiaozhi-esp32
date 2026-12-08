@@ -483,7 +483,22 @@ void RobotFaceDisplay::TickPanels() {
         const Palette& pal = *static_cast<const Palette*>(PaletteFor());
         auto state = Application::GetInstance().GetDeviceState();
         bool idle = state == kDeviceStateIdle;
-        bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking;
+        // An over-the-air update shows its progress on the face (subtitle): bring it up.
+        bool upgrading = state == kDeviceStateUpgrading;
+        bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking || upgrading;
+        if (upgrading) {
+            if (locked_.load()) {
+                if (lock_cover_ != nullptr) {
+                    lv_obj_delete(lock_cover_);
+                    lock_cover_ = nullptr;
+                }
+                locked_ = false;
+                if (auto* bl = Board::GetInstance().GetBacklight()) bl->RestoreBrightness();
+            }
+            phone_.CloseShade(false);
+            phone_.HidePowerMenu();
+            if (settings_ && settings_->IsOpen()) settings_->Close();
+        }
         home_.Tick(HomeEnabled(), !talking, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
     }

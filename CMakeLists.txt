@@ -10,4 +10,8 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
 
 set(PROJECT_VER "2.6.0")
+# CI sets a growing version (2.6.<run number>) on main so devices can update over the air
+if(DEFINED ENV{XIAOZHI_FW_VERSION} AND NOT "$ENV{XIAOZHI_FW_VERSION}" STREQUAL "")
+    set(PROJECT_VER "$ENV{XIAOZHI_FW_VERSION}")
+endif()
 project(xiaozhi)

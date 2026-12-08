@@ -238,3 +238,15 @@ Mặt robot), ô chọn (dropdown) **Giao diện** trong Cài đặt, hoặc t�
 - Khởi động và mỗi lần bật lại màn hình (BOOT, tự tắt màn) đều vào **màn hình khoá**; vuốt lên để mở.
 - Trong app: **vuốt từ đáy lên** hoặc **vuốt từ mép trái sang phải** để về màn hình chính.
 - Font chữ mảnh: Be Vietnam Pro Light 96 px (chỉ số và `: ° - /`) và 42 px (chữ thường tiếng Việt).
+
+### Cập nhật qua mạng (OTA)
+
+- Mỗi lần push lên `main`, CI build bản có số phiên bản tăng dần `2.6.<số lần chạy CI>` và đăng
+  GitHub Release `jc4880p443-v2.6.N` (file `jc4880p443_2.6.N.bin` = app, kèm `.sha256`).
+- Server (endpoint OTA `CONFIG_OTA_URL`) lấy release mới nhất, giữ file trên domain của mình và trả
+  `{"firmware": {"version": "2.6.N", "url": "https://.../jc4880p443_2.6.N.bin"}}`.
+- Robot kiểm tra lúc khởi động (menu nguồn → Khởi động lại); có bản mới hơn thì tự tải, hiện tiến độ
+  trên mặt robot rồi khởi động lại.
+- Sau khi đã cập nhật OTA, robot có thể đang chạy ở phân vùng `ota_1`: nếu nạp tay thì dùng
+  `merged-binary.bin` ở `0x0` (nạp `app.bin` ở `0x20000` sẽ không có tác dụng).
+- Artifact CI giờ có thêm `xiaozhi.bin` (app) và `xiaozhi.elf` (để dịch địa chỉ khi crash).
