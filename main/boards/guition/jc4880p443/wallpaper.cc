@@ -11,6 +11,7 @@
 #include <freertos/task.h>
 #include <wifi_manager.h>
 
+#include <cstring>
 #include <memory>
 
 #define TAG "Wallpaper"
@@ -54,6 +55,26 @@ bool LoadWallpaper(const std::string& url, RobotFaceDisplay* display, std::strin
     }
     http->Close();
 
+    // The ESP JPEG decoder reads baseline JPEG only: say what the file is when it is not.
+    {
+        const uint8_t* d = data.get();
+        if (got < 4 || d[0] != 0xFF || d[1] != 0xD8) {
+            const char* kind = (got >= 4 && d[0] == 0x89 && d[1] == 'P') ? "PNG"
+                             : (got >= 12 && memcmp(d + 8, "WEBP", 4) == 0) ? "WebP"
+                             : (got >= 12 && memcmp(d + 4, "ftyp", 4) == 0) ? "HEIC/AVIF"
+                             : (got >= 1 && d[0] == '<') ? "HTML (an error page?)" : "unknown";
+            return fail(std::string("not a JPEG (") + kind + "): the server must send baseline JPEG");
+        }
+        for (size_t i = 2; i + 3 < got; ) {   // walk the markers up to the frame header
+            if (d[i] != 0xFF) break;
+            uint8_t m = d[i + 1];
+            if (m == 0xC2 || m == 0xC6 || m == 0xCA || m == 0xCE) {
+                return fail("progressive JPEG is not supported: re-encode as baseline JPEG");
+            }
+            if (m == 0xC0 || m == 0xC1 || m == 0xDA) break;   // baseline frame / scan: fine
+            i += 2 + ((d[i + 2] << 8) | d[i + 3]);
+        }
+    }
     uint8_t* out = nullptr;
     size_t out_len = 0, w = 0, h = 0, stride = 0;
     // keep it near the screen size: the home screen crops it to 480x800 or 800x480
