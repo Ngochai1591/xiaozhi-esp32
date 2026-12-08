@@ -36,6 +36,22 @@ const char* StyleName(int style) {
     }
 }
 
+bool StyleForcedByAdmin() {
+    int p = RobotProfileStore::Instance().ui_style();
+    return p >= 0 && p <= 2;
+}
+
+bool ApplyStyleChoice(int choice, void (*set_home)(void* ctx, bool on), void* ctx) {
+    if (StyleForcedByAdmin()) return false;
+    auto& q = QuickState::Get();
+    if (choice == 0 || choice == 1) {
+        q.ui_style = choice;
+        q.Save();
+    }
+    if (set_home) set_home(ctx, choice != 2);
+    return true;
+}
+
 const Skin& CurrentSkin() {
     static Skin skin;
     static uint32_t key = 0xFFFFFFFF;

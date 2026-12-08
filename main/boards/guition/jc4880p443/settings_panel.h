@@ -53,7 +53,7 @@ private:
     lv_obj_t* volume_value_ = nullptr;
     lv_obj_t* brightness_value_ = nullptr;
     lv_obj_t* mic_value_ = nullptr;
-    lv_obj_t* style_label_ = nullptr;
+    lv_obj_t* style_dd_ = nullptr;
     lv_obj_t* accents_ = nullptr;
     lv_obj_t* wifi_label_ = nullptr;
     lv_obj_t* wifi_button_label_ = nullptr;

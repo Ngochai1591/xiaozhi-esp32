@@ -36,3 +36,7 @@ UiStyle EffectiveStyle();       // admin profile first, then the local choice
 const Skin& CurrentSkin();      // LVGL task only
 uint32_t SkinKey();             // changes when the look or the accent changes
 const char* StyleName(int style);   // 0 metro, 1 ios, 2 face
+// The look picked in the settings / quick panel. set_home turns the phone shell on/off
+// (off = robot face only). Returns false when the admin's profile decides the look.
+bool ApplyStyleChoice(int choice, void (*set_home)(void* ctx, bool on), void* ctx);
+bool StyleForcedByAdmin();

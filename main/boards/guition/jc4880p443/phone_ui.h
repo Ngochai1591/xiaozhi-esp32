@@ -39,6 +39,7 @@ public:
     void CloseShade(bool animate = true);
     void ShowPowerMenu();
     void HidePowerMenu();
+    void ShowStylePicker();   // the "Giao diện" select box
     // Thread-safe. icon: "timer", "wifi", "message", "weather" or anything else.
     void Post(const std::string& icon, const std::string& title, const std::string& text,
               bool sound = true);

@@ -652,7 +652,7 @@ std::string PhoneUi::TileName(int tile) {
         case kCamera: return "Camera";
         case kDark: return "Giao diện tối";
         case kLandscape: return "Xoay ngang";
-        case kStyle: return CurrentStyle() == 2 ? std::string("Giao diện") : std::string(StyleName(CurrentStyle()));
+        case kStyle: return StyleName(CurrentStyle());
         case kAutolock: {
             int m = QuickState::AutolockMinutes(QuickState::Get().autolock.load());
             return m == 0 ? std::string("Tự tắt màn: Tắt")
@@ -747,21 +747,10 @@ void PhoneUi::OnTile(lv_event_t* e) {
         case kDark:
             if (c.set_dark) c.set_dark(!self->TileOn(kDark));
             break;
-        case kStyle: {
-            // Windows Phone <-> iPhone (robot face only: "Màn hình chính" in the settings)
-            int forced = RobotProfileStore::Instance().ui_style();
-            if (forced == 0 || forced == 1) {
-                self->Post("message", "Giao diện do admin chọn", "Đổi trong trang agent của admin", false);
-                break;
-            }
-            int cur = self->CurrentStyle();
-            // from the robot face: turn the phone shell back on in the last look
-            if (cur != 2) q.ui_style = cur == 0 ? 1 : 0;
-            q.Save();
-            if (c.set_home) c.set_home(true);
-            self->CloseShade(false);   // rebuilt in the new look next time
+        case kStyle:
+            // select box: Windows Phone / iPhone / robot face
+            self->ShowStylePicker();
             return;
-        }
         case kLogs:
             if (c.set_show_logs) c.set_show_logs(!self->TileOn(kLogs));
             break;
@@ -861,6 +850,65 @@ void PhoneUi::ShowPowerMenu() {
     lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
 }
 
+void PhoneUi::ShowStylePicker() {
+    if (power_ != nullptr) return;
+    CloseShade(false);
+    if (StyleForcedByAdmin()) {
+        Post("message", "Giao diện do admin chọn", "Đổi trong trang agent của admin", false);
+        return;
+    }
+    const Skin& sk = CurrentSkin();
+    power_ = Box(lv_layer_top());
+    lv_obj_set_size(power_, LV_HOR_RES, LV_VER_RES);
+    lv_obj_set_pos(power_, 0, 0);
+    lv_obj_set_style_bg_color(power_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(power_, LV_OPA_60, 0);
+    lv_obj_add_flag(power_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(power_, [](lv_event_t* e) {   // tap outside: cancel
+        auto* self = static_cast<PhoneUi*>(lv_event_get_user_data(e));
+        if (lv_event_get_target(e) == self->power_) self->HidePowerMenu();
+    }, LV_EVENT_CLICKED, this);
+    if (text_font_) lv_obj_set_style_text_font(power_, text_font_, 0);
+    lv_obj_t* card = Box(power_);
+    lv_obj_set_width(card, LV_HOR_RES - 80 < 380 ? LV_HOR_RES - 80 : 380);
+    lv_obj_set_height(card, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(card, lv_color_hex(sk.panel_bg), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, sk.ios ? 24 : 0, 0);
+    lv_obj_set_style_pad_all(card, 18, 0);
+    lv_obj_set_style_pad_row(card, 10, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(card);
+    lv_obj_t* title = lv_label_create(card);
+    lv_obj_set_style_text_color(title, lv_color_hex(kMuted), 0);
+    lv_label_set_text(title, "Giao diện");
+    int cur = CurrentStyle();
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t* btn = lv_button_create(card);
+        lv_obj_set_size(btn, lv_pct(100), 72);
+        lv_obj_set_style_radius(btn, sk.ios ? 18 : 0, 0);
+        lv_obj_set_style_shadow_width(btn, 0, 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(i == cur ? sk.tile_on : sk.tile_off), 0);
+        lv_obj_set_style_pad_hor(btn, 18, 0);
+        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_user_data(btn, (void*)(intptr_t)(10 + i));
+        lv_obj_add_event_cb(btn, OnPowerButton, LV_EVENT_CLICKED, this);
+        uint32_t fg = i == cur ? sk.tile_on_fg : sk.tile_off_fg;
+        lv_obj_t* label = lv_label_create(btn);
+        lv_obj_set_style_text_color(label, lv_color_hex(fg), 0);
+        lv_label_set_text(label, StyleName(i));
+        if (i == cur) {
+            lv_obj_t* check = lv_label_create(btn);
+            if (icon_font_) lv_obj_set_style_text_font(check, icon_font_, 0);
+            lv_obj_set_style_text_color(check, lv_color_hex(fg), 0);
+            lv_label_set_text(check, MATERIAL_SYMBOLS_CHECK);
+        }
+    }
+    lv_obj_add_flag(bottom_, LV_OBJ_FLAG_HIDDEN);
+}
+
 void PhoneUi::HidePowerMenu() {
     if (power_ == nullptr) return;
     lv_obj_delete_async(power_);
@@ -877,6 +925,12 @@ void PhoneUi::OnPowerButton(lv_event_t* e) {
         case 0: if (self->cb_.lock) self->cb_.lock(); break;
         case 1: if (self->cb_.reboot) self->cb_.reboot(); break;
         case 2: if (self->cb_.open_settings) self->cb_.open_settings(); break;
+        case 10: case 11: case 12:
+            ApplyStyleChoice(id - 10, [](void* ctx, bool on) {
+                auto* ui = static_cast<PhoneUi*>(ctx);
+                if (ui->cb_.toggles.set_home) ui->cb_.toggles.set_home(on);
+            }, self);
+            break;
         default: break;
     }
 }

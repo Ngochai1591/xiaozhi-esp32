@@ -150,27 +150,24 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_dark && cb_.get_dark()) lv_obj_add_state(dark, LV_STATE_CHECKED);
     lv_obj_add_event_cb(dark, OnDark, LV_EVENT_VALUE_CHANGED, this);
 
-    // Phone-like home screen
-    row = MakeRow(card);
-    lv_label_set_text(lv_label_create(row), "Màn hình chính");
-    lv_obj_t* home = lv_switch_create(row);
-    lv_obj_set_size(home, 80, 44);
-    if (cb_.get_home && cb_.get_home()) lv_obj_add_state(home, LV_STATE_CHECKED);
-    lv_obj_add_event_cb(home, OnHome, LV_EVENT_VALUE_CHANGED, this);
+    // (robot face only = "Mặt robot" in the Giao diện select box below)
 
-    // Look: Windows Phone / iPhone / robot face only
+    // Look: Windows Phone / iPhone / robot face only (select box)
     row = MakeRow(card);
     lv_label_set_text(lv_label_create(row), "Giao diện");
-    lv_obj_t* sbtn = lv_button_create(row);
-    lv_obj_set_height(sbtn, 56);
-    lv_obj_set_style_radius(sbtn, 14, 0);
-    lv_obj_set_style_shadow_width(sbtn, 0, 0);
-    lv_obj_set_style_bg_color(sbtn, lv_color_hex(kAccent), 0);
-    lv_obj_add_event_cb(sbtn, OnStyle, LV_EVENT_CLICKED, this);
-    style_label_ = lv_label_create(sbtn);
-    lv_obj_set_style_text_color(style_label_, lv_color_white(), 0);
-    lv_label_set_text(style_label_, StyleName(CurrentStyle()));
-    lv_obj_center(style_label_);
+    style_dd_ = lv_dropdown_create(row);
+    lv_dropdown_set_options(style_dd_, "Windows Phone\niPhone\nMặt robot");
+    lv_dropdown_set_selected(style_dd_, CurrentStyle());
+    lv_obj_set_width(style_dd_, 250);
+    if (font != nullptr) {
+        lv_obj_t* list = lv_dropdown_get_list(style_dd_);
+        if (list) lv_obj_set_style_text_font(list, font, 0);
+    }
+    if (StyleForcedByAdmin()) {
+        lv_dropdown_set_text(style_dd_, "Do admin chọn");
+        lv_obj_add_state(style_dd_, LV_STATE_DISABLED);
+    }
+    lv_obj_add_event_cb(style_dd_, OnStyle, LV_EVENT_VALUE_CHANGED, this);
 
     // Accent colour (tiles, toggles, calendar)
     lv_label_set_text(lv_label_create(card), "Màu nhấn");
@@ -219,7 +216,7 @@ void SettingsPanel::Close() {
     lv_obj_delete_async(root_);  // may be called from a button inside it
     root_ = nullptr;
     volume_value_ = brightness_value_ = mic_value_ = wifi_label_ = wifi_button_label_ = nullptr;
-    style_label_ = accents_ = nullptr;
+    style_dd_ = accents_ = nullptr;
     wifi_armed_ = false;
 }
 
@@ -291,17 +288,11 @@ int SettingsPanel::CurrentStyle() {
 
 void SettingsPanel::OnStyle(lv_event_t* e) {
     auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
-    // Windows Phone <-> iPhone; robot face only is the "Màn hình chính" switch
-    int forced = RobotProfileStore::Instance().ui_style();
-    if (forced == 0 || forced == 1) {
-        lv_label_set_text(self->style_label_, "Do admin chọn");
-        return;
-    }
-    auto& q = QuickState::Get();
-    q.ui_style = EffectiveStyle() == UiStyle::kIos ? 0 : 1;
-    q.Save();
-    if (self->cb_.set_home) self->cb_.set_home(true);
-    lv_label_set_text(self->style_label_, StyleName(self->CurrentStyle()));
+    int choice = (int)lv_dropdown_get_selected(self->style_dd_);
+    ApplyStyleChoice(choice, [](void* ctx, bool on) {
+        auto* panel = static_cast<SettingsPanel*>(ctx);
+        if (panel->cb_.set_home) panel->cb_.set_home(on);
+    }, self);
 }
 
 void SettingsPanel::OnAccent(lv_event_t* e) {
