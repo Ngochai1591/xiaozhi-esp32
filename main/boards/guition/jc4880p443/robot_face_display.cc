@@ -15,6 +15,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 // Be Vietnam Pro (OFL), full Vietnamese, uncompressed (lv_font_conv --no-compress).
@@ -487,6 +488,7 @@ void RobotFaceDisplay::TickPanels() {
         bool upgrading = state == kDeviceStateUpgrading;
         bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking || upgrading;
         if (upgrading) {
+            ShowUpgradeCover();
             if (locked_.load()) {
                 if (lock_cover_ != nullptr) {
                     lv_obj_delete(lock_cover_);
@@ -498,6 +500,10 @@ void RobotFaceDisplay::TickPanels() {
             phone_.CloseShade(false);
             phone_.HidePowerMenu();
             if (settings_ && settings_->IsOpen()) settings_->Close();
+        } else if (upgrade_cover_ != nullptr) {   // the update failed: back to normal
+            lv_obj_delete(upgrade_cover_);
+            upgrade_cover_ = upgrade_label_ = upgrade_bar_ = nullptr;
+            upgrade_percent_ = 0;
         }
         home_.Tick(HomeEnabled(), !talking, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
@@ -612,6 +618,52 @@ void RobotFaceDisplay::OnFaceTap() {
     } else if (state == kDeviceStateIdle || state == kDeviceStateSpeaking) {
         ESP_LOGI("RobotFace", "tap to talk: listen");
         app.StartListening();   // manual stop: the robot waits for the next tap
+    }
+}
+
+void RobotFaceDisplay::ShowUpgradeCover() {
+    if (upgrade_cover_ == nullptr) {
+        ESP_LOGI("RobotFace", "firmware update: still screen");
+        lv_obj_t* c = lv_obj_create(lv_layer_sys());
+        lv_obj_set_size(c, LV_HOR_RES, LV_VER_RES);
+        lv_obj_set_pos(c, 0, 0);
+        lv_obj_set_style_bg_color(c, lv_color_hex(0x05070C), 0);
+        lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(c, 0, 0);
+        lv_obj_set_style_radius(c, 0, 0);
+        lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);   // nothing to tap during the update
+        lv_obj_set_style_text_font(c, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN), 0);
+        lv_obj_t* title = lv_label_create(c);
+        lv_obj_set_style_text_color(title, lv_color_hex(0xE8EEF6), 0);
+        lv_label_set_text(title, "Đang cập nhật phần mềm");
+        lv_obj_align(title, LV_ALIGN_CENTER, 0, -70);
+        upgrade_label_ = lv_label_create(c);
+        lv_obj_set_style_text_color(upgrade_label_, lv_color_hex(0x5EEAD4), 0);
+        lv_label_set_text(upgrade_label_, "0%");
+        lv_obj_align(upgrade_label_, LV_ALIGN_CENTER, 0, 0);
+        upgrade_bar_ = lv_bar_create(c);
+        lv_obj_set_size(upgrade_bar_, LV_HOR_RES - 120, 14);
+        lv_bar_set_range(upgrade_bar_, 0, 100);
+        lv_obj_set_style_bg_color(upgrade_bar_, lv_color_hex(0x1F2A3C), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(upgrade_bar_, lv_color_hex(0x5EEAD4), LV_PART_INDICATOR);
+        lv_obj_set_style_anim_duration(upgrade_bar_, 0, 0);
+        lv_obj_align(upgrade_bar_, LV_ALIGN_CENTER, 0, 50);
+        lv_obj_t* note = lv_label_create(c);
+        lv_obj_set_style_text_color(note, lv_color_hex(0x9AA8BA), 0);
+        lv_label_set_text(note, "Đừng tắt nguồn. Robot sẽ tự khởi động lại.");
+        lv_obj_set_width(note, LV_HOR_RES - 60);
+        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(note, LV_ALIGN_CENTER, 0, 120);
+        upgrade_cover_ = c;
+        upgrade_shown_ = -1;
+    }
+    int pct = upgrade_percent_.load();
+    if (pct != upgrade_shown_) {
+        upgrade_shown_ = pct;
+        lv_label_set_text_fmt(upgrade_label_, "%d%%", pct < 0 ? 0 : pct);
+        lv_bar_set_value(upgrade_bar_, pct < 0 ? 0 : pct, LV_ANIM_OFF);
     }
 }
 
@@ -941,6 +993,9 @@ void RobotFaceDisplay::Tick() {
     if (++panel_ticks_ % 12 == 0) {  // ~400 ms
         TickPanels();
     }
+    // Over-the-air update: flash writes stall the PSRAM frame buffer, so redraw as little
+    // as possible (a still screen whose percentage changes about once a second).
+    if (upgrade_cover_ != nullptr) return;
     uint32_t now = lv_tick_get();
     Look l = ComputeLook();
     if (!look_applied_ || !(l == look_)) {
@@ -1134,6 +1189,12 @@ void RobotFaceDisplay::UpdateSpeakerLabel() {
 }
 
 void RobotFaceDisplay::SetChatMessage(const char* role, const char* content) {
+    if (role != nullptr && content != nullptr && strcmp(role, "system") == 0 &&
+        Application::GetInstance().GetDeviceState() == kDeviceStateUpgrading) {
+        int pct = atoi(content);   // "37% 64KB/s"
+        if (pct > 0 || content[0] == '0') upgrade_percent_ = pct;
+        return;   // shown on the still update screen, nothing else to redraw
+    }
     {
         DisplayLockGuard lock(this);
         last_role_ = role != nullptr ? role : "";

@@ -175,6 +175,12 @@ private:
     void TickEndChat();
     void ApplyLock(bool on);
     void TickQuick();
+    void ShowUpgradeCover();
+    lv_obj_t* upgrade_cover_ = nullptr;   // still screen during an OTA update
+    lv_obj_t* upgrade_label_ = nullptr;
+    lv_obj_t* upgrade_bar_ = nullptr;
+    int upgrade_shown_ = -1;
+    std::atomic<int> upgrade_percent_{0};
     bool mic_end_sent_ = false;
     uint32_t awake_ms_ = 0;          // screen turned on (auto screen-off counts from here too)
     std::atomic<int> lock_req_{-1};
