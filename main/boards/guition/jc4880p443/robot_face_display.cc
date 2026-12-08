@@ -423,6 +423,18 @@ void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
     lv_point_t p = {0, 0};
     if (indev != nullptr) lv_indev_get_point(indev, &p);
     if (self->locked_.load()) return;   // screen off: touches do nothing
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        // The settings panel covers the gesture zones: swipe up from the bottom edge or
+        // right from the left edge closes it, like an app.
+        int32_t gx = p.x - self->press_pt_.x, gy = p.y - self->press_pt_.y;
+        bool from_bottom = self->press_pt_.y > (int32_t)LV_VER_RES - 60 && gy < -50;
+        bool from_left = self->press_pt_.x < 30 && gx > 50;
+        if (self->settings_ && self->settings_->IsOpen() && (from_bottom || from_left)) {
+            ESP_LOGI("RobotFace", "swipe: close the settings");
+            self->settings_->Close();
+            return;
+        }
+    }
     if (code == LV_EVENT_RELEASED) {
         // "Chạm để nói": a short tap on the face (not on a button, not on a panel)
         int32_t dx = p.x - self->press_pt_.x, dy = p.y - self->press_pt_.y;
