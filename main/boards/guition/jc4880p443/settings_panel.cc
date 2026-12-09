@@ -6,6 +6,7 @@
 #include "quick_state.h"
 #include "ui_skin.h"
 #include "robot_profile.h"
+#include "kiosk.h"
 
 #include <wifi_manager.h>
 
@@ -56,6 +57,10 @@ lv_obj_t* SettingsPanel::MakeButton(lv_obj_t* parent, const char* text, uint32_t
 
 void SettingsPanel::Open(const lv_font_t* font) {
     if (root_ != nullptr) {
+        return;
+    }
+    if (kiosk::Locked()) {
+        kiosk::Guard([this, font]() { Open(font); });
         return;
     }
     auto& board = Board::GetInstance();
@@ -195,6 +200,16 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_landscape && cb_.get_landscape()) lv_obj_add_state(land, LV_STATE_CHECKED);
     lv_obj_add_event_cb(land, OnLandscape, LV_EVENT_VALUE_CHANGED, this);
 
+    // Chế độ lễ tân: quick panel, settings and power menu behind a PIN (kiosk.h)
+    row = MakeRow(card);
+    lv_obj_t* kiosk_label = lv_label_create(row);
+    lv_label_set_text(kiosk_label, kiosk::ForcedByAdmin() ? "Chế độ lễ tân (admin)" : "Chế độ lễ tân (PIN)");
+    kiosk_sw_ = lv_switch_create(row);
+    lv_obj_set_size(kiosk_sw_, 80, 44);
+    if (kiosk::Enabled()) lv_obj_add_state(kiosk_sw_, LV_STATE_CHECKED);
+    if (kiosk::ForcedByAdmin()) lv_obj_add_state(kiosk_sw_, LV_STATE_DISABLED);
+    lv_obj_add_event_cb(kiosk_sw_, OnKiosk, LV_EVENT_VALUE_CHANGED, this);
+
     // Wi-Fi
     wifi_label_ = lv_label_create(card);
     lv_obj_set_width(wifi_label_, lv_pct(100));
@@ -213,6 +228,7 @@ void SettingsPanel::Close() {
     }
     lv_obj_delete_async(root_);  // may be called from a button inside it
     root_ = nullptr;
+    kiosk_sw_ = nullptr;
     volume_value_ = brightness_value_ = mic_value_ = wifi_label_ = wifi_button_label_ = nullptr;
     style_dd_ = accents_ = nullptr;
     wifi_armed_ = false;
@@ -290,6 +306,20 @@ void SettingsPanel::OnStyle(lv_event_t* e) {
         auto* panel = static_cast<SettingsPanel*>(ctx);
         if (panel->cb_.set_home) panel->cb_.set_home(on);
     }, self);
+}
+
+void SettingsPanel::OnKiosk(lv_event_t* e) {
+    auto* self = static_cast<SettingsPanel*>(lv_event_get_user_data(e));
+    if (kiosk::ForcedByAdmin()) return;
+    if (lv_obj_has_state(self->kiosk_sw_, LV_STATE_CHECKED)) {
+        kiosk::SetupPin([self](bool ok) {
+            if (!ok && self->root_ != nullptr && self->kiosk_sw_ != nullptr) {
+                lv_obj_remove_state(self->kiosk_sw_, LV_STATE_CHECKED);
+            }
+        });
+    } else {
+        kiosk::ClearLocalPin();
+    }
 }
 
 void SettingsPanel::OnAccent(lv_event_t* e) {

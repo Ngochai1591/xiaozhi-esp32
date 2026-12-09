@@ -10,6 +10,9 @@
 #include "wallpaper.h"
 #include "weather.h"
 #include "quick_state.h"
+#include "update_checker.h"
+#include "kiosk.h"
+#include "ui_skin.h"
 #include "mcp_server.h"
 #include "settings.h"
 #include "button.h"
@@ -20,6 +23,9 @@
 #include <esp_log.h>
 #include <cJSON.h>
 #include <esp_check.h>
+#include <esp_system.h>
+#include <esp_timer.h>
+#include <esp_heap_caps.h>
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
 #include <freertos/FreeRTOS.h>
@@ -439,7 +445,53 @@ public:
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();
         }
+        // New firmware every 30 min while nobody uses the robot (5 min without a touch,
+        // the assistant closed or the screen off), or now from the power menu.
+        UpdateChecker::Instance().Start(
+            [this]() {
+                if (display_ == nullptr) return false;
+                if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle) return false;
+                return display_->IsLocked() || (!display_->AssistantOpen() && display_->InactiveMs() > 5 * 60 * 1000);
+            },
+            [this](const std::string& title, const std::string& text) {
+                if (display_ != nullptr) display_->Notify("info", title, text, false);
+            });
         GetBacklight()->RestoreBrightness();
+    }
+
+    // Sent with every OTA check (at boot and every 30 min): lets the admin see how the
+    // robot is doing without a cable.
+    virtual std::string GetBoardJson() override {
+        std::string json = WifiBoard::GetBoardJson();
+        if (json.empty() || json.back() != '}') return json;
+        json.pop_back();
+        char buf[320];
+        snprintf(buf, sizeof(buf),
+                 R"(,"reset_reason":"%s","uptime_s":%lld,"free_internal":%u,"min_free_internal":%u,)"
+                 R"("free_psram":%u,"ui_style":"%s","kiosk":%s,"screen_off":%s})",
+                 ResetReason(), (long long)(esp_timer_get_time() / 1000000),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                 EffectiveStyle() == UiStyle::kIos ? "ios" : "metro",
+                 kiosk::Enabled() ? "true" : "false",
+                 display_ != nullptr && display_->IsLocked() ? "true" : "false");
+        return json + buf;
+    }
+
+    static const char* ResetReason() {
+        switch (esp_reset_reason()) {
+            case ESP_RST_POWERON: return "power_on";
+            case ESP_RST_SW: return "restart";
+            case ESP_RST_PANIC: return "crash";
+            case ESP_RST_INT_WDT:
+            case ESP_RST_TASK_WDT:
+            case ESP_RST_WDT: return "watchdog";
+            case ESP_RST_BROWNOUT: return "brownout";
+            case ESP_RST_DEEPSLEEP: return "deep_sleep";
+            case ESP_RST_EXT: return "reset_pin";
+            default: return "other";
+        }
     }
 
     virtual AudioCodec* GetAudioCodec() override {

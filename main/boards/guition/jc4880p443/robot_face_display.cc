@@ -10,6 +10,8 @@
 #include "board.h"
 #include "backlight.h"
 #include "quick_state.h"
+#include "kiosk.h"
+#include "update_checker.h"
 
 #include <esp_log.h>
 
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 // Be Vietnam Pro (OFL), full Vietnamese, uncompressed (lv_font_conv --no-compress).
 // font_bvp_30_4 is the theme text font (BUILTIN_TEXT_FONT); 16 px for the log view.
@@ -50,14 +53,17 @@ struct Palette {
 constexpr Palette kLightPalette = {0x13304D, 0xF5F8FB, 0xE4EAF0, 0xFFFFFF, 0xDCE4EC, 0x55687C, false};
 constexpr Palette kDarkPalette  = {0x5EEAD4, 0x05070C, 0x05070C, 0x111827, 0x1F2A3C, 0x8A9BB0, true};
 
-enum class Feeling { kNeutral, kHappy, kConfused, kThinking, kSleepy };
+enum class Feeling { kNeutral, kHappy, kConfused, kThinking, kSleepy, kSad, kSurprised };
 
 Feeling Classify(const std::string& e) {
     static const char* happy[] = {"happy", "laughing", "funny", "loving", "winking", "relaxed",
                                   "delicious", "kissy", "cool", "silly", "confident"};
-    static const char* confused[] = {"sad", "crying", "angry", "confused", "embarrassed",
-                                     "surprised", "shocked"};
+    static const char* confused[] = {"angry", "confused", "embarrassed"};
+    static const char* sad[] = {"sad", "crying"};
+    static const char* surprised[] = {"surprised", "shocked"};
     for (auto s : happy) if (e == s) return Feeling::kHappy;
+    for (auto s : sad) if (e == s) return Feeling::kSad;
+    for (auto s : surprised) if (e == s) return Feeling::kSurprised;
     for (auto s : confused) if (e == s) return Feeling::kConfused;
     if (e == "thinking") return Feeling::kThinking;
     if (e == "sleepy") return Feeling::kSleepy;
@@ -401,6 +407,7 @@ void RobotFaceDisplay::SetupUI() {
             .camera_active = [this]() {
                 return !QuickState::Get().camera_off.load() && AssistantOpen() && !landscape_.load();
             },
+            .check_update = []() { UpdateChecker::Instance().CheckNow(); },
         });
     }
     // The touch hook is attached in TickPanels() (the touch input may register later).
@@ -574,6 +581,7 @@ void RobotFaceDisplay::ApplyLock(bool on) {
     auto* backlight = Board::GetInstance().GetBacklight();
     if (on) {
         ESP_LOGI("RobotFace", "screen off (power button)");
+        kiosk::Relock();
         phone_.CloseShade(false);
         phone_.HidePowerMenu();
         if (settings_ && settings_->IsOpen()) settings_->Close();
@@ -591,6 +599,11 @@ void RobotFaceDisplay::ApplyLock(bool on) {
             lv_obj_set_style_radius(lock_cover_, 0, 0);
             lv_obj_remove_flag(lock_cover_, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_add_flag(lock_cover_, LV_OBJ_FLAG_CLICKABLE);
+            // off by the clinic-hours schedule: a touch wakes the screen (next tick)
+            lv_obj_add_event_cb(lock_cover_, [](lv_event_t* e) {
+                auto* self = static_cast<RobotFaceDisplay*>(lv_event_get_user_data(e));
+                if (self->sched_off_.load()) self->lock_req_ = 0;
+            }, LV_EVENT_CLICKED, this);
         }
         lv_obj_set_size(lock_cover_, LV_HOR_RES, LV_VER_RES);
         lv_obj_set_pos(lock_cover_, 0, 0);
@@ -728,6 +741,36 @@ void RobotFaceDisplay::TickQuick() {
         ESP_LOGI("RobotFace", "auto screen off after %d min", minutes);
         ApplyLock(true);
     }
+
+    // Clinic hours (admin profile "sleep": {"from","to"}): outside them the screen goes off
+    // after a minute without touches; a touch wakes it for a minute, and it comes back on
+    // by itself at opening time.
+    if (InSleepWindow()) {
+        if (!locked_.load() && state == kDeviceStateIdle && !phone_.shade_open() && !kiosk::PadOpen() &&
+            lv_display_get_inactive_time(nullptr) > 60000 && lv_tick_elaps(awake_ms_) > 60000) {
+            ESP_LOGI("RobotFace", "outside clinic hours: screen off");
+            ApplyLock(true);
+            sched_off_ = true;
+        }
+    } else if (sched_off_.load()) {
+        sched_off_ = false;
+        if (locked_.load()) {
+            ESP_LOGI("RobotFace", "clinic hours: screen on");
+            ApplyLock(false);
+        }
+    }
+}
+
+bool RobotFaceDisplay::InSleepWindow() const {
+    RobotProfile p = RobotProfileStore::Instance().Get();
+    if (p.sleep_from < 0) return false;
+    time_t now = time(nullptr);
+    struct tm t;
+    localtime_r(&now, &t);
+    if (t.tm_year + 1900 < 2025) return false;   // clock not set from the server yet
+    int m = t.tm_hour * 60 + t.tm_min;
+    return p.sleep_from < p.sleep_to ? (m >= p.sleep_from && m < p.sleep_to)
+                                     : (m >= p.sleep_from || m < p.sleep_to);
 }
 
 void RobotFaceDisplay::TickEndChat() {
@@ -885,10 +928,13 @@ RobotFaceDisplay::Look RobotFaceDisplay::ComputeLook() const {
         case kDeviceStateSpeaking:
             l.mouth = Mouth::kTalk;
             l.dot_color = kAccent;
-            l.eyes = f == Feeling::kHappy      ? Eyes::kHappy
-                     : f == Feeling::kConfused ? Eyes::kConfused
-                     : f == Feeling::kThinking ? Eyes::kThinking
-                                               : Eyes::kOpen;
+            // the face follows the feeling of the answer (emotion from the server)
+            l.eyes = f == Feeling::kHappy       ? Eyes::kHappy
+                     : f == Feeling::kConfused  ? Eyes::kConfused
+                     : f == Feeling::kThinking  ? Eyes::kThinking
+                     : f == Feeling::kSad       ? Eyes::kSad
+                     : f == Feeling::kSurprised ? Eyes::kWide
+                                                : Eyes::kOpen;
             l.blush = f == Feeling::kHappy;
             break;
         case kDeviceStateFatalError:
@@ -910,6 +956,12 @@ RobotFaceDisplay::Look RobotFaceDisplay::ComputeLook() const {
                 l.eyes = Eyes::kConfused;
                 l.mouth = Mouth::kFlat;
                 l.dot_color = kAmber;
+            } else if (f == Feeling::kSad) {
+                l.eyes = Eyes::kSad;
+                l.mouth = Mouth::kFlat;
+            } else if (f == Feeling::kSurprised) {
+                l.eyes = Eyes::kWide;
+                l.mouth = Mouth::kOh;
             }
             if (state != kDeviceStateIdle && f != Feeling::kSleepy) {
                 l.dot_color = kGrey;  // starting, Wi-Fi setup, activating, upgrading
@@ -930,6 +982,7 @@ void RobotFaceDisplay::ApplyLook(const Look& l) {
         case Eyes::kWide: w[0] = w[1] = 104; h[0] = h[1] = 148; break;
         case Eyes::kThinking: w[0] = w[1] = 92; h[0] = h[1] = 124; tx = 22; ty = -26; break;
         case Eyes::kConfused: h[1] = 92; break;
+        case Eyes::kSad: w[0] = w[1] = 92; h[0] = h[1] = 96; ty = 22; break;   // low, half-closed
         case Eyes::kClosed: w[0] = w[1] = 100; h[0] = h[1] = 14; ty = 16; break;
         default: break;
     }
@@ -1000,6 +1053,7 @@ void RobotFaceDisplay::TimerCb(lv_timer_t* timer) {
 
 void RobotFaceDisplay::Tick() {
     if (++panel_ticks_ % 12 == 0) {  // ~400 ms
+        inactive_ms_ = lv_display_get_inactive_time(nullptr);
         TickPanels();
     }
     // Over-the-air update: flash writes stall the PSRAM frame buffer, so redraw as little
@@ -1050,7 +1104,7 @@ void RobotFaceDisplay::Tick() {
 
     // Blink every 3-6 s while the eyes are open.
     bool can_blink = look_.eyes == Eyes::kOpen || look_.eyes == Eyes::kWide ||
-                     look_.eyes == Eyes::kConfused;
+                     look_.eyes == Eyes::kConfused || look_.eyes == Eyes::kSad;
     if (can_blink) {
         if (next_blink_ms_ == 0) next_blink_ms_ = now + 2500;
         if (blink_start_ms_ == 0 && (int32_t)(now - next_blink_ms_) >= 0) {

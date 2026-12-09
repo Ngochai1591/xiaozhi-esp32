@@ -8,6 +8,7 @@
 #include "quick_state.h"
 #include "ui_skin.h"
 #include "robot_profile.h"
+#include "kiosk.h"
 
 #include <esp_log.h>
 #include <material_symbols.h>
@@ -238,6 +239,15 @@ void PhoneUi::OnTop(lv_event_t* e) {
     if (code == LV_EVENT_PRESSED) {
         self->press_y_ = p.y;
         self->dragging_ = false;
+        // Chế độ lễ tân: no pulling the panel down, a PIN first (on release)
+        self->pin_first_ = self->shade_ == nullptr && kiosk::Locked();
+    } else if (self->pin_first_) {
+        if (code == LV_EVENT_RELEASED) {
+            self->pin_first_ = false;
+            kiosk::Guard([self]() { self->OpenShade(); });
+        } else if (code == LV_EVENT_PRESS_LOST) {
+            self->pin_first_ = false;
+        }
     } else if (code == LV_EVENT_PRESSING) {
         int32_t dy = p.y - self->press_y_;
         if (!self->dragging_ && dy > kStartDrag) {
@@ -796,6 +806,11 @@ void PhoneUi::OnVolume(lv_event_t* e) {
 // ---------------------------------------------------------------- power menu
 void PhoneUi::ShowPowerMenu() {
     if (power_ != nullptr) return;
+    if (kiosk::Locked()) {
+        CloseShade(false);
+        kiosk::Guard([this]() { ShowPowerMenu(); });
+        return;
+    }
     CloseShade(false);
     power_ = Box(lv_layer_top());
     lv_obj_set_size(power_, LV_HOR_RES, LV_VER_RES);
@@ -826,11 +841,12 @@ void PhoneUi::ShowPowerMenu() {
         {MATERIAL_SYMBOLS_POWER_SETTINGS_NEW, "Tắt màn hình", 0},
         {MATERIAL_SYMBOLS_REFRESH, "Khởi động lại", 1},
         {MATERIAL_SYMBOLS_SETTINGS, "Cài đặt", 2},
+        {MATERIAL_SYMBOLS_INFO, "Cập nhật phần mềm", 4},
         {MATERIAL_SYMBOLS_CLOSE, "Huỷ", 3},
     };
     for (auto& b : kButtons) {
         lv_obj_t* btn = lv_button_create(card);
-        lv_obj_set_size(btn, lv_pct(100), 72);
+        lv_obj_set_size(btn, lv_pct(100), 64);   // five buttons fit a landscape screen too
         lv_obj_set_style_radius(btn, sk.ios ? 18 : 0, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
         lv_obj_set_style_bg_color(btn, lv_color_hex(b.id == 3 ? sk.panel_bg : sk.tile_off), 0);
@@ -926,6 +942,10 @@ void PhoneUi::OnPowerButton(lv_event_t* e) {
         case 0: if (self->cb_.lock) self->cb_.lock(); break;
         case 1: if (self->cb_.reboot) self->cb_.reboot(); break;
         case 2: if (self->cb_.open_settings) self->cb_.open_settings(); break;
+        case 4:
+            if (self->cb_.check_update) self->cb_.check_update();
+            self->Post("info", "Cập nhật phần mềm", "Đang kiểm tra bản mới...", false);
+            break;
         case 10: case 11:
             ApplyStyleChoice(id - 10, [](void* ctx, bool on) {
                 auto* ui = static_cast<PhoneUi*>(ctx);

@@ -244,8 +244,37 @@ Chọn ở ô **Giao diện** trong bảng kéo xuống (mở danh sách chọn:
   GitHub Release `jc4880p443-v2.6.N` (file `jc4880p443_2.6.N.bin` = app, kèm `.sha256`).
 - Server (endpoint OTA `CONFIG_OTA_URL`) lấy release mới nhất, giữ file trên domain của mình và trả
   `{"firmware": {"version": "2.6.N", "url": "https://.../jc4880p443_2.6.N.bin"}}`.
-- Robot kiểm tra lúc khởi động (menu nguồn → Khởi động lại); có bản mới hơn thì tự tải, hiện tiến độ
-  trên mặt robot rồi khởi động lại.
+- Robot kiểm tra lúc khởi động, rồi cứ 30 phút một lần khi không ai dùng (màn hình tắt, hoặc trợ lý
+  đóng và 5 phút không chạm), và ngay lập tức từ menu nguồn → **Cập nhật phần mềm**. Có bản mới hơn
+  thì tự tải, hiện màn hình "Đang cập nhật" rồi khởi động lại.
+- Quay lại bản cũ khi bản mới lỗi: bản mới chỉ được giữ sau khi đã chạy 90 giây và kết nối được
+  server; crash hay khởi động lại trước đó thì bootloader tự chạy lại bản trước.
+- Nạp `merged-binary.bin` ở `0x0` xoá luôn NVS (Wi-Fi, giao diện, mã PIN...): chỉ dùng khi cứu máy,
+  bình thường cập nhật bằng OTA.
+- CI dùng ccache: các lần build sau nhanh hơn.
 - Sau khi đã cập nhật OTA, robot có thể đang chạy ở phân vùng `ota_1`: nếu nạp tay thì dùng
   `merged-binary.bin` ở `0x0` (nạp `app.bin` ở `0x20000` sẽ không có tác dụng).
 - Artifact CI giờ có thêm `xiaozhi.bin` (app) và `xiaozhi.elf` (để dịch địa chỉ khi crash).
+
+### Chế độ lễ tân (mã PIN)
+
+Khách chỉ dùng được các app; bảng kéo xuống, Cài đặt và menu nguồn hỏi mã PIN (4-8 số). Đúng mã thì
+mở trong 2 phút (hoặc tới khi tắt màn hình); sai 5 lần thì chờ 30 giây. Bật trong Cài đặt →
+**Chế độ lễ tân (PIN)** (đặt mã hai lần), hoặc admin đặt theo agent: profile `"kiosk_pin": "2468"`
+(khi đó trên máy không tắt được).
+
+### Giờ làm việc
+
+Profile `"sleep": {"from": "18:00", "to": "07:00"}`: ngoài giờ, không ai chạm 1 phút thì màn hình tắt
+(như bấm BOOT, trợ lý không nghe); chạm vào là sáng lại 1 phút; tới giờ mở cửa thì tự bật.
+
+### Báo tình trạng về server
+
+Mỗi lần kiểm tra OTA (lúc khởi động và 30 phút một lần), phần `board` trong thông tin gửi lên có thêm
+`reset_reason` (`power_on`, `restart`, `crash`, `watchdog`, `brownout`...), `uptime_s`,
+`free_internal`, `min_free_internal`, `free_psram`, `ui_style`, `kiosk`, `screen_off`.
+
+### Biểu cảm khi nói
+
+Khi trả lời, mặt robot theo cảm xúc server gửi: vui (mắt cong, má hồng), buồn (mắt thấp, khép hờ),
+ngạc nhiên (mắt to), bối rối, suy nghĩ. Mở app có hiệu ứng mờ dần ngắn.

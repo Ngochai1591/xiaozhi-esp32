@@ -43,7 +43,7 @@ public:
     void ShowQr(const std::string& text, const std::string& caption, int seconds) { extras_.ShowQr(text, caption, seconds); }
     void HideQr() { extras_.HideQr(); }
     // Night sleep from the robot profile: screen off, no greeting.
-    bool IsSleeping() const { return extras_.sleeping(); }
+    bool IsSleeping() const { return sched_off_.load(); }   // screen off outside clinic hours
     // Landscape: profile "orientation" or the "Màn hình ngang" switch in the settings panel.
     bool IsLandscape() const { return landscape_.load(); }
     // Phone-like home screen (home_screen.h). Thread-safe.
@@ -55,6 +55,8 @@ public:
     void ToggleLock() { lock_req_ = locked_.load() ? 0 : 1; }
     void RequestPowerMenu() { power_req_ = true; }
     bool IsLocked() const { return locked_.load(); }
+    // How long nobody has touched the screen. Thread-safe.
+    uint32_t InactiveMs() const { return inactive_ms_.load(); }
     // Notification in the pull-down panel. Thread-safe.
     void Notify(const std::string& icon, const std::string& title, const std::string& text,
                 bool sound = true) { phone_.Post(icon, title, text, sound); }
@@ -68,7 +70,7 @@ public:
     void SetThemeSwitchHandler(std::function<void(bool)> handler) { theme_switch_ = std::move(handler); }
 
 private:
-    enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking };
+    enum class Eyes { kOpen, kWide, kHappy, kClosed, kConfused, kThinking, kSad };
     enum class Mouth { kSmile, kBigSmile, kTalk, kFlat, kOh, kSleep };
     struct Look {
         Eyes eyes = Eyes::kOpen;
@@ -162,6 +164,9 @@ private:
     std::unique_ptr<SettingsPanel> settings_;
     std::function<void()> wifi_reset_;
     std::function<void(bool)> theme_switch_;
+    std::atomic<uint32_t> inactive_ms_{0};
+    std::atomic<bool> sched_off_{false};   // turned off by the clinic-hours schedule
+    bool InSleepWindow() const;
     ExtrasUi extras_;
     void ApplyOrientation(int orient);
     void Relayout();

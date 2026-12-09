@@ -30,6 +30,7 @@ public:
         std::function<void()> open_timer;       // "Hẹn giờ" tile
         std::function<void()> mic_changed;      // "Tắt mic" toggled (ends a running chat)
         std::function<bool()> camera_active;    // the camera is watching (privacy icon)
+        std::function<void()> check_update;     // power menu: look for a new firmware now
     };
 
     void Setup(const lv_font_t* text_font, const lv_font_t* icon_font, Callbacks cb);
@@ -95,6 +96,7 @@ private:
     int32_t press_y_ = 0;
     int32_t press_x_ = 0;
     bool dragging_ = false;
+    bool pin_first_ = false;    // kiosk: this press asks for the PIN
 
     // quick panel
     lv_obj_t* shade_ = nullptr;     // dimmed backdrop

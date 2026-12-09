@@ -88,19 +88,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Compiler cache: a push usually changes a few files, so most objects come back
+      # from the previous build of the same variant.
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.ci_name || matrix.full_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ matrix.ci_name || matrix.full_name }}-
+
       - name: Build current variant
         shell: bash
         env:
           BOARD: ${{ matrix.board }}
           VARIANT: ${{ matrix.name }}
           BUILD_OPTIONS_JSON: ${{ toJSON(matrix.ci_build_options) }}
+          IDF_CCACHE_ENABLE: 1
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_MAXSIZE: 1500M
+          CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
         run: |
+          command -v ccache >/dev/null || (apt-get update -qq && apt-get install -y -qq ccache >/dev/null) || true
           source "$IDF_PATH/export.sh"
+          ccache -z >/dev/null 2>&1 || true
           OPTIONS=()
           if [[ "$BUILD_OPTIONS_JSON" != "null" && -n "$BUILD_OPTIONS_JSON" ]]; then
             OPTIONS+=(--build-options-json "$BUILD_OPTIONS_JSON")
           fi
           python scripts/build.py "$BOARD" --name "$VARIANT" "${OPTIONS[@]}"
+          ccache -s 2>/dev/null | head -20 || true
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

@@ -843,6 +843,7 @@ void HomeScreen::BuildTimer() {
 }
 
 void HomeScreen::Show(Mode mode, int info_id) {
+    Mode prev = mode_;
     mode_ = mode;
     info_id_ = mode == Mode::kInfo ? info_id : -1;
     auto vis = [](lv_obj_t* o, bool on) {
@@ -863,6 +864,13 @@ void HomeScreen::Show(Mode mode, int info_id) {
     vis(timer_, mode == Mode::kTimer);
     apps_.Show(info_id_);
     vis(lock_, mode == Mode::kLock);
+    // A short fade when an app (or the start screen) opens. Not after unlocking: the
+    // start screen is already on screen under the lock.
+    if (mode != prev && prev != Mode::kLock) {
+        lv_obj_t* in = mode == Mode::kHome ? home_ : mode == Mode::kFrame ? frame_
+                     : mode == Mode::kTimer ? timer_ : nullptr;
+        if (in != nullptr) lv_obj_fade_in(in, 160, 0);
+    }
     covering_ = mode != Mode::kAssistant;
     if (mode == Mode::kLock) RefreshLock();
     last_minute_ = -1;

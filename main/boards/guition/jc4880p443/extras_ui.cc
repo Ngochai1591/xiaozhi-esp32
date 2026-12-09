@@ -193,7 +193,7 @@ void ExtrasUi::Tick(bool idle, bool dark) {
         profile_version_ = v;
         Rebuild(dark);
     }
-    UpdateSleep(idle);
+    // (the clinic-hours schedule lives in RobotFaceDisplay::TickQuick: the phone shell is always on)
 
     // QR requests from the MCP tool
     {

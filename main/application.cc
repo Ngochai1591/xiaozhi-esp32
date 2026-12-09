@@ -15,6 +15,7 @@
 #include <driver/gpio.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <esp_ota_ops.h>
 #include <arpa/inet.h>
 #include <cJSON.h>
 #include <algorithm>
@@ -549,8 +550,37 @@ void Application::CheckNewVersion() {
             // If upgrade failed, continue to normal operation
         }
 
-        // No new version, mark the current version as valid
-        ota_->MarkCurrentVersionValid();
+        // No new version. Keep the new firmware only once it has run for a while: a crash
+        // or reboot before that makes the bootloader go back to the previous one.
+        {
+            static esp_timer_handle_t valid_timer = nullptr;
+            constexpr int64_t kValidAfterUs = 90LL * 1000000;
+            int64_t up = esp_timer_get_time();
+            if (up >= kValidAfterUs) {
+                ota_->MarkCurrentVersionValid();
+            } else if (valid_timer == nullptr) {
+                esp_timer_create_args_t args = {
+                    // ota_ may be gone by then: talk to the OTA API directly
+                    .callback = [](void*) {
+                        esp_ota_img_states_t st;
+                        if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK &&
+                            st == ESP_OTA_IMG_PENDING_VERIFY) {
+                            ESP_LOGI(TAG, "Firmware ran 90 s: marking it valid");
+                            esp_ota_mark_app_valid_cancel_rollback();
+                        }
+                    },
+                    .arg = nullptr,
+                    .dispatch_method = ESP_TIMER_TASK,
+                    .name = "ota_valid",
+                    .skip_unhandled_events = false,
+                };
+                if (esp_timer_create(&args, &valid_timer) == ESP_OK) {
+                    esp_timer_start_once(valid_timer, kValidAfterUs - up);
+                } else {
+                    ota_->MarkCurrentVersionValid();
+                }
+            }
+        }
         if (!ota_->HasActivationCode() && !ota_->HasActivationChallenge()) {
             // Exit the loop if done checking new version
             break;

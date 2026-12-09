@@ -18,7 +18,8 @@
 //   "sleep": {"from": "21:00", "to": "06:30"}, // screen off + no greeting; null = never
 //   "orientation": "landscape",  // "portrait" | "landscape" | "landscape_flip"; absent = local setting
 //   "home": true,                // phone-like home screen; the assistant opens from an app; absent = local setting
-//   "ui_style": "metro"          // "metro" (Windows Phone) | "ios" (iPhone); absent = local setting
+//   "ui_style": "metro",         // "metro" (Windows Phone) | "ios" (iPhone); absent = local setting
+//   "kiosk_pin": "2468"          // 4-8 digits: quick panel, settings and power menu ask for it; absent = local setting
 // }
 struct QuickButton {
     std::string label;
@@ -36,6 +37,7 @@ struct RobotProfile {
     int orientation = -1;  // -1 = not set (use the local setting), 0 portrait, 1 landscape, 2 landscape flipped
     int home = -1;         // -1 = not set (local setting), 0 off, 1 on
     int ui_style = -1;     // -1 = not set (local setting), 0 metro, 1 ios
+    std::string kiosk_pin; // empty = not set (local setting, kiosk.h)
 };
 
 class RobotProfileStore {
