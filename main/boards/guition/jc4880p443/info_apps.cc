@@ -168,7 +168,6 @@ void InfoApps::Show(int id) {
         if (i == id) {
             lv_obj_remove_flag(root_[i], LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(root_[i]);
-            if (shown_ != id) lv_obj_fade_in(root_[i], 160, 0);   // the app opens with a short fade
             lv_obj_scroll_to_y(body_[i], 0, LV_ANIM_OFF);
         } else {
             lv_obj_add_flag(root_[i], LV_OBJ_FLAG_HIDDEN);

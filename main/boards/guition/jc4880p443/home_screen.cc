@@ -864,12 +864,21 @@ void HomeScreen::Show(Mode mode, int info_id) {
     vis(timer_, mode == Mode::kTimer);
     apps_.Show(info_id_);
     vis(lock_, mode == Mode::kLock);
-    // A short fade when an app (or the start screen) opens. Not after unlocking: the
-    // start screen is already on screen under the lock.
-    if (mode != prev && prev != Mode::kLock) {
-        lv_obj_t* in = mode == Mode::kHome ? home_ : mode == Mode::kFrame ? frame_
-                     : mode == Mode::kTimer ? timer_ : nullptr;
-        if (in != nullptr) lv_obj_fade_in(in, 160, 0);
+    // An app opened from the start screen fades in over it. The start screen stays under
+    // the app until the fade is over: hidden at once, the assistant's face (the screen
+    // behind everything) would show through for a moment.
+    if (prev == Mode::kHome && mode != Mode::kHome && home_ != nullptr) {
+        lv_obj_t* in = mode == Mode::kFrame ? frame_ : mode == Mode::kTimer ? timer_
+                     : mode == Mode::kInfo ? apps_.Root(info_id_) : nullptr;
+        if (in != nullptr) {
+            lv_obj_remove_flag(home_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_fade_in(in, 160, 0);
+            lv_timer_t* t = lv_timer_create([](lv_timer_t* timer) {
+                auto* hs = static_cast<HomeScreen*>(lv_timer_get_user_data(timer));
+                if (hs->mode_ != Mode::kHome && hs->home_ != nullptr) lv_obj_add_flag(hs->home_, LV_OBJ_FLAG_HIDDEN);
+            }, 200, this);
+            lv_timer_set_repeat_count(t, 1);
+        }
     }
     covering_ = mode != Mode::kAssistant;
     if (mode == Mode::kLock) RefreshLock();

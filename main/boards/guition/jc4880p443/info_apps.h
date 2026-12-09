@@ -34,6 +34,7 @@ public:
     void ApplySkin();    // rebuild for a new look
     void Layout();
     void Show(int id);   // -1 hides them all
+    lv_obj_t* Root(int id) const { return id >= 0 && id < kCount ? root_[id] : nullptr; }
     void Tick();
     // Pull to refresh: what to do for app `id` (InfoApps::Id). Called on the LVGL task.
     void SetRefreshHandler(std::function<void(int id)> handler) { refresh_ = std::move(handler); }
