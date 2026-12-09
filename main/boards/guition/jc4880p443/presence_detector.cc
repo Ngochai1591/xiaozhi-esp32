@@ -8,6 +8,9 @@
 #include "robot_face_display.h"
 
 #include <esp_heap_caps.h>
+#include <cmath>
+#include <cstdio>
+#include <vector>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -30,7 +33,7 @@ bool PresenceDetector::Start() {
     }
     // Stack in PSRAM: internal RAM is kept for the Wi-Fi co-processor driver's DMA
     // buffers. This task grabs frames and runs the detector; it never writes flash.
-    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(TaskEntry, "presence", 12 * 1024, this, 2, nullptr, 1,
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(TaskEntry, "presence", 16 * 1024, this, 2, nullptr, 1,
                                                     MALLOC_CAP_SPIRAM);
     if (ok != pdPASS) ESP_LOGE(TAG, "cannot start the presence task");
     return ok == pdPASS;
@@ -73,14 +76,53 @@ int64_t NowMs() { return esp_timer_get_time() / 1000; }
 
 }  // namespace
 
+bool PresenceDetector::LookedWithin(uint32_t ms) const {
+    int64_t t = last_look_ms_.load();
+    return t != 0 && NowMs() - t <= (int64_t)ms;
+}
+
+void PresenceDetector::Notify(const char* event, int visit, bool looking, int faces) {
+    char buf[200];
+    snprintf(buf, sizeof(buf),
+             R"({"jsonrpc":"2.0","method":"notifications/visitor","params":{"event":"%s","visit":%d,"looking":%s,"faces":%d}})",
+             event, visit, looking ? "true" : "false", faces);
+    ESP_LOGI(TAG, "visitor %s (visit %d)", event, visit);
+    Application::GetInstance().SendMcpMessage(buf);
+}
+
+struct PresenceDetector::Visit {
+    bool active = false;
+    int id = 0;
+    std::vector<float> feat;     // running average embedding of this visitor (RAM only)
+    int64_t first_seen = 0, last_seen = 0, last_feat = 0, last_look = 0;
+    int mismatch = 0;            // embeddings in a row that look like someone else
+    bool greeted = false;
+    bool after_switch = false;   // took over from the previous visitor: greet once the old chat ends
+};
+
 void PresenceDetector::Loop() {
     auto& app = Application::GetInstance();
 
-    bool present = false;   // someone is (or was just) in front of the robot
-    bool greeted = false;   // greeting already started for this visit
-    int64_t first_seen = 0, last_seen = 0, last_log = 0;
-    int64_t listening_since = 0, last_activity = 0, last_face = 0, last_listen_log = 0;
+    Visit v;
+    int next_id = 1;
+    int64_t last_log = 0, last_voice = 0;
+    int64_t listening_since = 0, last_activity = 0, last_face = 0;
     bool warned_format = false;
+    // face embeddings when the recognition model is built in, colour signatures otherwise
+    const float same_person = FaceFeatAvailable() ? PRESENCE_SAME_PERSON : PRESENCE_SAME_LOOK;
+
+    bool switched = false;
+    auto end_visit = [&](const char* why, bool looking, int faces) {
+        if (!v.active) return;
+        Notify(why, v.id, looking, faces);
+        auto st = app.GetDeviceState();
+        if (st == kDeviceStateListening || st == kDeviceStateSpeaking || st == kDeviceStateConnecting) {
+            ESP_LOGI(TAG, "ending the conversation of visit %d (%s)", v.id, why);
+            display_->RequestEndChat();
+        }
+        v = Visit();
+        display_->LookAt(0, 0);
+    };
 
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(PRESENCE_INTERVAL_MS));
@@ -91,26 +133,30 @@ void PresenceDetector::Loop() {
             continue;  // booting, Wi-Fi setup, activation, upgrade...
         }
 
-        // Lying on its side the camera sees faces sideways and the detector misses
-        // them: no presence detection in landscape.
-        if (display_->IsLandscape()) {
-            continue;
-        }
-        // The camera only watches while the assistant app is open, the screen is on and
-        // the "Camera" quick setting is on.
-        if (QuickState::Get().camera_off.load() || !display_->AssistantOpen()) {
-            if (present) {
-                present = false;
-                greeted = false;
+        // The camera only watches while the assistant app is open, the screen is on, the
+        // "Camera" quick setting is on and the robot stands upright (lying on its side the
+        // detector misses the sideways faces).
+        bool watch = !QuickState::Get().camera_off.load() && display_->AssistantOpen() && !display_->IsLandscape();
+        watching_ = watch;
+        if (!watch) {
+            if (v.active) {
+                Notify("left", v.id, false, 0);
+                v = Visit();
                 display_->LookAt(0, 0);
             }
             listening_since = 0;
             continue;
         }
 
+        int64_t now = NowMs();
+        // An embedding every PRESENCE_FEAT_EVERY_MS, and every frame while it is unclear
+        // whether this is still the same person.
+        bool want_feat = !v.active || v.feat.empty() || v.mismatch > 0 ||
+                         now - v.last_feat >= PRESENCE_FEAT_EVERY_MS || now - v.last_seen > 1000;
         bool found = false;
-        float cx = 0.5f, cy = 0.5f, size = 0, score = 0;
-        int64_t t0 = NowMs();
+        FaceBox face;
+        std::vector<float> feat;
+        int64_t t0 = now;
         camera_->GrabFrame([&](const uint8_t* data, size_t len, uint16_t w, uint16_t h,
                                v4l2_pix_fmt_t fmt) {
             FacePix pix;
@@ -121,96 +167,123 @@ void PresenceDetector::Loop() {
                 }
                 return;
             }
-            FaceBox face;
-            if (FaceDetectLargest(data, w, h, pix, PRESENCE_MIN_SCORE, face)) {
-                size = face.width;
-                score = face.score;
-                cx = face.cx;
-                cy = face.cy;
-            }
-            found = size >= PRESENCE_MIN_FACE_WIDTH;
+            FaceDetectLargest(data, w, h, pix, PRESENCE_MIN_SCORE, face, want_feat ? &feat : nullptr);
+            found = face.width >= PRESENCE_MIN_FACE_WIDTH;
         });
-        int64_t now = NowMs();
+        now = NowMs();
+        if (!found) feat.clear();
 
         if (now - last_log > 5000) {
             last_log = now;
-            ESP_LOGI(TAG, "detect %lld ms, face width %.2f score %.2f, present=%d greeted=%d",
-                     now - t0, size, score, present, greeted);
+            ESP_LOGI(TAG, "detect %lld ms, face %.2f score %.2f yaw %.2f faces %d, visit %d greeted=%d",
+                     now - t0, face.width, face.score, face.yaw, face.faces, v.active ? v.id : 0, v.greeted);
         }
 
+        if (state == kDeviceStateListening && app.IsVoiceDetected()) last_voice = now;
+        bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking ||
+                       state == kDeviceStateConnecting;
+
         if (found) {
-            if (!present) {
-                present = true;
-                first_seen = now;
-                ESP_LOGI(TAG, "visitor arrived (face width %.2f)", size);
+            if (face.frontal) last_look_ms_ = now;
+
+            // Still the same person? (signature similarity below same_person, several times in a row)
+            if (v.active && !feat.empty()) {
+                if (v.feat.empty() || v.feat.size() != feat.size()) {
+                    v.feat = feat;   // first one, or another kind (body came into view): start over
+                    v.mismatch = 0;
+                } else {
+                    float sim = FaceSimilarity(v.feat, feat);
+                    if (sim < same_person) {
+                        v.mismatch++;
+                        ESP_LOGI(TAG, "visit %d: different face? similarity %.2f (%d)", v.id, sim, v.mismatch);
+                        if (v.mismatch >= PRESENCE_SWITCH_FRAMES) {
+                            end_visit("switched", face.frontal, face.faces);
+                            switched = true;
+                        }
+                    } else {
+                        v.mismatch = 0;
+                        // follow slow changes (light, angle): running average, normalised again
+                        float n = 0;
+                        for (size_t i = 0; i < v.feat.size(); i++) {
+                            v.feat[i] = 0.8f * v.feat[i] + 0.2f * feat[i];
+                            n += v.feat[i] * v.feat[i];
+                        }
+                        n = sqrtf(n);
+                        if (n > 1e-6f) for (float& x : v.feat) x /= n;
+                    }
+                }
+                v.last_feat = now;
             }
-            last_seen = now;
-            float gx = (cx - 0.5f) * 2.0f;
-            float gy = (cy - 0.5f) * 2.0f;
+
+            if (!v.active) {
+                v.active = true;
+                v.id = next_id++;
+                v.first_seen = now;
+                v.feat = feat;
+                v.last_feat = now;
+                // Someone who walks up while a conversation is going on was greeted by it,
+                // unless they took the place of the person that conversation was with.
+                v.after_switch = switched;
+                v.greeted = talking && !switched;
+                switched = false;
+                ESP_LOGI(TAG, "visit %d: visitor arrived (face %.2f, looking %d)", v.id, face.width, face.frontal);
+                Notify("arrived", v.id, face.frontal, face.faces);
+            }
+            v.last_seen = now;
+            if (face.frontal) v.last_look = now;
+
+            float gx = (face.cx - 0.5f) * 2.0f;
+            float gy = (face.cy - 0.5f) * 2.0f;
 #if PRESENCE_MIRROR_X
             gx = -gx;
 #endif
             display_->LookAt(gx, gy);
 
-            if (!greeted && now - first_seen >= PRESENCE_DWELL_MS && state == kDeviceStateIdle &&
-                RobotProfileStore::Instance().greet() && !display_->IsSleeping() &&
-                !QuickState::Get().dnd.load() &&
-                display_->AssistantOpen()) {
-                greeted = true;
-                ESP_LOGI(TAG, "greeting visitor");
+            // Greet once per visit, when the visitor stays and looks at the robot.
+            if (!v.greeted && now - v.first_seen >= PRESENCE_DWELL_MS && face.frontal &&
+                state == kDeviceStateIdle && RobotProfileStore::Instance().greet() &&
+                !display_->IsSleeping() && !QuickState::Get().dnd.load() && display_->AssistantOpen()) {
+                v.greeted = true;
+                ESP_LOGI(TAG, "visit %d: greeting", v.id);
                 app.WakeWordInvoke(PRESENCE_VISITOR_TEXT);
             }
-        } else if (present) {
-            if (now - last_seen > 1500) {
-                display_->LookAt(0, 0);
-            }
-            if (now - last_seen > PRESENCE_LEAVE_MS) {
-                present = false;
-                greeted = false;
-                ESP_LOGI(TAG, "visitor left");
+            if (talking && !v.after_switch) v.greeted = true;
+            if (!talking) v.after_switch = false;
+        } else if (v.active) {
+            int64_t gone = now - v.last_seen;
+            if (gone > 1500) display_->LookAt(0, 0);
+            // Gone: a few seconds without a face; a bit longer while the visitor still speaks
+            // (looking down at a paper, turning to a companion); never more than the hard limit.
+            bool left = (!talking && gone > PRESENCE_LEAVE_MS) ||
+                        (talking && gone > PRESENCE_LEAVE_TALKING_MS && now - last_voice > 4000) ||
+                        gone > PRESENCE_LEAVE_HARD_MS;
+            if (left) {
+                ESP_LOGI(TAG, "visit %d: nobody in view for %lld ms", v.id, gone);
+                end_visit("left", false, 0);
             }
         }
-        // The visitor walked away while the robot listens: end this conversation so the
-        // next person starts a fresh session (and the server does not wait 120 s).
-        if (state == kDeviceStateListening) {
+
+        // A conversation without a visit (wake word, tap to talk) that nobody follows any
+        // more: the old rule, so the next person starts a fresh session.
+        if (state == kDeviceStateListening && !v.active) {
             if (listening_since == 0) {
                 listening_since = now;
                 last_activity = now;
                 last_face = now;
             }
             bool voice = app.IsVoiceDetected();
-            if (found) {
-                last_face = now;
-            }
-            if (found || voice) {
-                last_activity = now;
-            }
-            if (now - last_listen_log > 3000) {
-                last_listen_log = now;
-                ESP_LOGI(TAG, "listening: face %lld ms ago, voice=%d", now - last_face, voice);
-            }
-            // The VAD flag only changes on edges, so background noise can keep it "on" for
-            // good. Nobody in view for PRESENCE_ABANDON_HARD_MS ends the chat even then.
+            if (found) last_face = now;
+            if (found || voice) last_activity = now;
             bool quiet_and_gone = now - last_activity > PRESENCE_ABANDON_MS;
             bool gone_too_long = now - last_face > PRESENCE_ABANDON_HARD_MS;
             if (quiet_and_gone || gone_too_long) {
                 ESP_LOGI(TAG, "nobody in front of the robot (%s), ending the conversation",
                          quiet_and_gone ? "quiet" : "no face");
                 listening_since = 0;
-                // Re-check on the main task: toggling from idle would start a new chat.
-                app.Schedule([&app]() {
-                    if (app.GetDeviceState() == kDeviceStateListening) {
-                        app.ToggleChatState();
-                    }
-                });
+                display_->RequestEndChat();
             }
         } else {
             listening_since = 0;
-        }
-
-        // Someone who walks up while a conversation is going on was greeted by it.
-        if (present && state != kDeviceStateIdle) {
-            greeted = true;
         }
     }
 }

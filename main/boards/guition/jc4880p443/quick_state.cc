@@ -24,6 +24,7 @@ void QuickState::Load() {
     mic_gain_x10 = s.GetInt("q_gain", 375);
     ui_style = s.GetInt("q_ui", 0);
     accent = s.GetInt("q_accent", 0);
+    look_to_talk = s.GetInt("q_look", 0) != 0;
 }
 
 void QuickState::Save() {
@@ -38,4 +39,5 @@ void QuickState::Save() {
     s.SetInt("q_gain", mic_gain_x10.load());
     s.SetInt("q_ui", ui_style.load());
     s.SetInt("q_accent", accent.load());
+    s.SetInt("q_look", look_to_talk ? 1 : 0);
 }

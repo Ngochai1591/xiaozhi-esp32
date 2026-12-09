@@ -55,6 +55,8 @@ public:
     void ToggleLock() { lock_req_ = locked_.load() ? 0 : 1; }
     void RequestPowerMenu() { power_req_ = true; }
     bool IsLocked() const { return locked_.load(); }
+    // Ends a running conversation (aborts the answer, stops listening). Thread-safe.
+    void RequestEndChat() { end_chat_req_ = true; }
     // How long nobody has touched the screen. Thread-safe.
     uint32_t InactiveMs() const { return inactive_ms_.load(); }
     // Notification in the pull-down panel. Thread-safe.
@@ -165,6 +167,7 @@ private:
     std::function<void()> wifi_reset_;
     std::function<void(bool)> theme_switch_;
     std::atomic<uint32_t> inactive_ms_{0};
+    std::atomic<bool> end_chat_req_{false};
     std::atomic<bool> sched_off_{false};   // turned off by the clinic-hours schedule
     bool InSleepWindow() const;
     ExtrasUi extras_;

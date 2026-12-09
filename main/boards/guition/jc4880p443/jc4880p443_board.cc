@@ -513,8 +513,16 @@ public:
     // The assistant is its own app: no wake word on the home screen, in other apps or
     // while the screen is off.
     virtual bool AcceptsWakeWord() override {
-        if (QuickState::Get().mic_off.load()) return false;
-        return display_ == nullptr || display_->AssistantOpen();
+        auto& q = QuickState::Get();
+        if (q.mic_off.load()) return false;
+        if (display_ != nullptr && !display_->AssistantOpen()) return false;
+        // "Chỉ nghe khi có người nhìn" (crowded places): someone near looked at the robot
+        // in the last 5 s. Only while the camera watches; otherwise as before.
+        if (q.look_to_talk.load() && presence_ != nullptr && presence_->Watching() &&
+            !presence_->LookedWithin(5000)) {
+            return false;
+        }
+        return true;
     }
 
     virtual Display* GetDisplay() override {

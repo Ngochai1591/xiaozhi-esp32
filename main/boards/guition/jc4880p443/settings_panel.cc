@@ -200,6 +200,19 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_landscape && cb_.get_landscape()) lv_obj_add_state(land, LV_STATE_CHECKED);
     lv_obj_add_event_cb(land, OnLandscape, LV_EVENT_VALUE_CHANGED, this);
 
+    // Crowded places: the wake word counts only while someone near looks at the robot
+    row = MakeRow(card);
+    lv_label_set_text(lv_label_create(row), "Chỉ nghe khi có người nhìn");
+    lv_obj_t* look = lv_switch_create(row);
+    lv_obj_set_size(look, 80, 44);
+    if (QuickState::Get().look_to_talk.load()) lv_obj_add_state(look, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(look, [](lv_event_t* e) {
+        auto* sw = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+        auto& q = QuickState::Get();
+        q.look_to_talk = lv_obj_has_state(sw, LV_STATE_CHECKED);
+        q.Save();
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+
     // Chế độ lễ tân: quick panel, settings and power menu behind a PIN (kiosk.h)
     row = MakeRow(card);
     lv_obj_t* kiosk_label = lv_label_create(row);

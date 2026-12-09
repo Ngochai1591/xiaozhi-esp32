@@ -538,6 +538,13 @@ void RobotFaceDisplay::TickPanels() {
         }
     }
     phone_.Tick();
+    if (end_chat_req_.exchange(false)) {
+        auto state = Application::GetInstance().GetDeviceState();
+        if (state == kDeviceStateListening || state == kDeviceStateSpeaking || state == kDeviceStateConnecting) {
+            end_chat_ms_ = lv_tick_get() | 1;
+            end_chat_aborted_ = false;
+        }
+    }
     TickEndChat();
     TickQuick();
     bool want = show_logs_.load();

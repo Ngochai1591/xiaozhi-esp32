@@ -63,10 +63,24 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
   `PRESENCE_DWELL_MS` while the device is idle, it calls
   `Application::WakeWordInvoke(PRESENCE_VISITOR_TEXT)`. The server's prompt
   decides what to do with that text (take one photo, recognise, greet).
-- The same visitor is not greeted again until nobody has been seen for
-  `PRESENCE_LEAVE_MS`. The eyes follow the face (`PRESENCE_MIRROR_X` flips the
-  direction). Tunables are in `config.h`; the log line `Presence: detect ... ms,
-  face width ...` every 5 s helps tune them.
+- Visits: a visit starts with the first face and ends when nobody has been seen for
+  `PRESENCE_LEAVE_MS` (5 s; during a conversation 6 s without face *and* voice, at most
+  15 s), or when another person stands in front. Each visit is greeted once, only when
+  the visitor looks at the robot (head direction from the 5 face landmarks).
+- Same person? Every `PRESENCE_FEAT_EVERY_MS` the board computes a signature of the
+  visitor and compares it with the visit's (RAM only, never stored or sent): a face
+  embedding when ESP-DL `human_face_recognition` is in the build (it does not fit the
+  6.5 MB app slot today), otherwise a colour signature of the clothes (or of the head).
+  `PRESENCE_SWITCH_FRAMES` mismatches in a row = another person.
+- When a visit ends, a running conversation ends (answer aborted, listening stopped), and
+  the server gets an MCP notification `notifications/visitor` with `event`
+  `arrived` / `left` / `switched`, `visit`, `looking`, `faces`, so it can forget the
+  previous visitor's conversation (the WebSocket stays open between chats).
+- "Chỉ nghe khi có người nhìn" (Cài đặt): the wake word counts only when someone near
+  looked at the robot in the last 5 s (while the camera watches).
+- The eyes follow the face (`PRESENCE_MIRROR_X` flips the direction). Tunables are in
+  `config.h`; the log line `Presence: detect ... ms, face ... yaw ...` every 5 s helps
+  tune them.
 
 
 ## Font

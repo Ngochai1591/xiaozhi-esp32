@@ -21,4 +21,5 @@ struct QuickState {
     std::atomic<int> mic_gain_x10{375};   // ES8311 mic gain in 0.1 dB ("Độ nhạy mic")
     std::atomic<int> ui_style{0};         // 0 Windows Phone (Metro), 1 iPhone (ui_skin.h)
     std::atomic<int> accent{0};           // accent colour index (ui_skin.h)
+    std::atomic<bool> look_to_talk{false}; // wake word only while someone near looks at the robot
 };
