@@ -1,5 +1,6 @@
 #include "log_capture.h"
 
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 
@@ -7,21 +8,21 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace log_capture {
 namespace {
 
-constexpr int kLines = 60;
-constexpr int kLineLen = 112;
+constexpr int kLines = 200;
+constexpr int kLineLen = 160;
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-char s_ring[kLines][kLineLen];
+char (*s_ring)[kLineLen] = nullptr;   // kLines x kLineLen in PSRAM
 int s_head = 0;   // next slot to write
 int s_count = 0;
 char s_cur[kLineLen];
 int s_cur_len = 0;
 std::atomic<uint32_t> s_seq{0};
-std::atomic<bool> s_enabled{false};
 bool s_installed = false;
 vprintf_like_t s_prev = nullptr;
 
@@ -41,8 +42,8 @@ void CommitLine() {
 }
 
 int Hook(const char* fmt, va_list args) {
-    if (s_enabled.load(std::memory_order_relaxed)) {
-        char buf[128];  // small: this runs on the stack of whichever task logs
+    if (s_ring != nullptr) {
+        char buf[kLineLen];  // small: this runs on the stack of whichever task logs
         va_list copy;
         va_copy(copy, args);
         int n = vsnprintf(buf, sizeof(buf), fmt, copy);
@@ -75,32 +76,34 @@ void Install() {
         return;
     }
     s_installed = true;
+    s_ring = static_cast<char (*)[kLineLen]>(heap_caps_calloc(kLines, kLineLen, MALLOC_CAP_SPIRAM));
     s_prev = esp_log_set_vprintf(Hook);
 }
 
-void SetEnabled(bool enabled) {
-    s_enabled.store(enabled, std::memory_order_relaxed);
-}
+void SetEnabled(bool) {}
 
 uint32_t Sequence() {
     return s_seq.load(std::memory_order_relaxed);
 }
 
 std::string Snapshot(int max_lines) {
-    static char scratch[kLines][kLineLen];  // only the LVGL task calls this
+    if (s_ring == nullptr || max_lines <= 0) return "";
+    if (max_lines > kLines) max_lines = kLines;
+    // copy out under the lock (no allocation inside it), build the text after
+    std::vector<char> scratch((size_t)max_lines * kLineLen);
     int n = 0;
     portENTER_CRITICAL_SAFE(&s_mux);
     n = s_count < max_lines ? s_count : max_lines;
     for (int i = 0; i < n; i++) {
         int idx = (s_head - n + i + kLines) % kLines;
-        memcpy(scratch[i], s_ring[idx], kLineLen);
+        memcpy(&scratch[(size_t)i * kLineLen], s_ring[idx], kLineLen);
     }
     portEXIT_CRITICAL_SAFE(&s_mux);
 
     std::string out;
-    out.reserve(n * 64);
+    out.reserve(n * 80);
     for (int i = 0; i < n; i++) {
-        out += scratch[i];
+        out += &scratch[(size_t)i * kLineLen];
         if (i + 1 < n) out += '\n';
     }
     return out;

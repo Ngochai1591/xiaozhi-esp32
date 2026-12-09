@@ -10,6 +10,7 @@
 #include "wallpaper.h"
 #include "weather.h"
 #include "quick_state.h"
+#include "log_capture.h"
 #include "update_checker.h"
 #include "kiosk.h"
 #include "ui_skin.h"
@@ -401,6 +402,15 @@ public:
                 return true;
             });
 
+        // Staff/debug: the last lines of the device log, for the admin (no cable needed).
+        // User-only: the LLM (visitors) cannot read it.
+        mcp_server.AddUserOnlyTool("self.debug.get_logs",
+            "Return the last lines of the device log (newest last).",
+            PropertyList({Property("lines", kPropertyTypeInteger, 120, 10, 200)}),
+            [](const PropertyList& properties) -> ReturnValue {
+                return log_capture::Snapshot(properties["lines"].value<int>());
+            });
+
         // Staff/debug: live ESP log on the screen instead of the face.
         // User-only, so the admin can toggle it but the LLM (visitors) cannot.
         mcp_server.AddUserOnlyTool("self.screen.show_logs",
@@ -429,6 +439,7 @@ public:
     }
 
     GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {
+        log_capture::Install();   // keep the log from boot (screen + admin: self.debug.get_logs)
         RobotProfileStore::Instance().Load();
         QuickState::Get().Load();
         InitializeI2c();
