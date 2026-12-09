@@ -480,11 +480,14 @@ void InfoApps::OnTouch(lv_event_code_t code, lv_point_t p, bool covered) {
                    lv_obj_get_scroll_y(body_[shown_]) <= 0;
         pull_y0_ = p.y;
         pull_dy_ = 0;
+        ESP_LOGI(TAG, "pull: press app %d at y=%d (body y=%d, scroll %d, covered %d) -> %s", shown_, (int)p.y,
+                 (int)body_y, (int)lv_obj_get_scroll_y(body_[shown_]), covered, pull_on_ ? "tracking" : "ignored");
     } else if (!pull_on_) {
         return;
     } else if (code == LV_EVENT_PRESSING) {
         // the list scrolled down instead (finger going up first): not a refresh
         if (lv_obj_get_scroll_y(body_[shown_]) > 4) {
+            ESP_LOGI(TAG, "pull: the list scrolled instead");
             pull_on_ = false;
             if (done_ms_ == 0) HidePill();
             return;
@@ -496,6 +499,8 @@ void InfoApps::OnTouch(lv_event_code_t code, lv_point_t p, bool covered) {
         }
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         bool go = code == LV_EVENT_RELEASED && pull_dy_ >= kPull;
+        ESP_LOGI(TAG, "pull: %s after %d px -> %s", code == LV_EVENT_RELEASED ? "released" : "lost",
+                 (int)pull_dy_, go ? "refresh" : "too short");
         pull_on_ = false;
         if (!go) {
             if (done_ms_ == 0) HidePill();
