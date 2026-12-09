@@ -150,6 +150,7 @@ private:
     // Log view and settings panel (hold the top bar to open the settings).
     static void TouchEvent(lv_event_t* e);
     bool touch_hooked_ = false;
+    lv_indev_t* touch_indev_ = nullptr;   // polled for presses in progress (see Tick)
     void TickPanels();
     lv_obj_t* log_panel_ = nullptr;
     lv_obj_t* log_label_ = nullptr;

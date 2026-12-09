@@ -497,6 +497,7 @@ void InfoApps::OnTouch(lv_event_code_t code, lv_point_t p, bool covered) {
             ShowPill(pull_dy_ >= kPull ? "Thả để làm mới" : "Kéo xuống để làm mới");
         }
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        if (code == LV_EVENT_RELEASED && lv_obj_get_scroll_y(body_[shown_]) <= 4) pull_dy_ = p.y - pull_y0_;
         bool go = code == LV_EVENT_RELEASED && pull_dy_ >= kPull;
         ESP_LOGI(TAG, "pull: %s after %d px -> %s", code == LV_EVENT_RELEASED ? "released" : "lost",
                  (int)pull_dy_, go ? "refresh" : "too short");

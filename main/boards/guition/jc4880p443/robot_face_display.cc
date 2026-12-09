@@ -479,15 +479,6 @@ void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
         self->press_pt_ = p;
         self->press_fired_ = false;
         ESP_LOGI("RobotFace", "touch at %d,%d", (int)p.x, (int)p.y);
-    } else if (code == LV_EVENT_PRESSING) {
-        if (!self->press_fired_ && p.y < 160 &&
-            lv_tick_elaps(self->press_start_ms_) >= 3000) {
-            self->press_fired_ = true;
-            if (self->settings_ && !self->settings_->IsOpen()) {
-                ESP_LOGI("RobotFace", "opening the settings panel");
-                self->settings_->Open(lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
-            }
-        }
     }
 }
 
@@ -497,6 +488,7 @@ void RobotFaceDisplay::TickPanels() {
             if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER) {
                 lv_indev_add_event_cb(in, TouchEvent, LV_EVENT_ALL, this);
                 touch_hooked_ = true;
+                touch_indev_ = in;
                 ESP_LOGI("RobotFace", "touch hooked for the settings gesture");
             }
         }
@@ -1089,6 +1081,16 @@ void RobotFaceDisplay::TimerCb(lv_timer_t* timer) {
 }
 
 void RobotFaceDisplay::Tick() {
+    // LVGL sends PRESSED and RELEASED to the input device's callbacks but not PRESSING:
+    // follow a press here (every ~33 ms) for the gestures that need the finger's path
+    // (pull to refresh in the apps).
+    if (touch_indev_ != nullptr && !locked_.load() && upgrade_cover_ == nullptr &&
+        lv_indev_get_state(touch_indev_) == LV_INDEV_STATE_PRESSED) {
+        lv_point_t p = {0, 0};
+        lv_indev_get_point(touch_indev_, &p);
+        bool covered = (settings_ && settings_->IsOpen()) || phone_.shade_open() || kiosk::PadOpen();
+        home_.apps().OnTouch(LV_EVENT_PRESSING, p, covered);
+    }
     if (++panel_ticks_ % 12 == 0) {  // ~400 ms
         inactive_ms_ = lv_display_get_inactive_time(nullptr);
         TickPanels();
