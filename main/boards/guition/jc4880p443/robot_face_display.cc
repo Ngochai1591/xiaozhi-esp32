@@ -515,22 +515,33 @@ void RobotFaceDisplay::TickPanels() {
         bool upgrading = state == kDeviceStateUpgrading;
         bool talking = state == kDeviceStateListening || state == kDeviceStateSpeaking || upgrading;
         if (upgrading) {
-            ShowUpgradeCover();
-            if (locked_.load()) {
-                if (lock_cover_ != nullptr) {
-                    lv_obj_delete(lock_cover_);
-                    lock_cover_ = nullptr;
+            bool first = upgrade_cover_ == nullptr;
+            if (first) {
+                if (locked_.load()) {
+                    if (lock_cover_ != nullptr) {
+                        lv_obj_delete(lock_cover_);
+                        lock_cover_ = nullptr;
+                    }
+                    locked_ = false;
+                    if (auto* bl = Board::GetInstance().GetBacklight()) bl->RestoreBrightness();
                 }
-                locked_ = false;
-                if (auto* bl = Board::GetInstance().GetBacklight()) bl->RestoreBrightness();
+                phone_.CloseShade(false);
+                phone_.HidePowerMenu();
+                if (settings_ && settings_->IsOpen()) settings_->Close();
             }
-            phone_.CloseShade(false);
-            phone_.HidePowerMenu();
-            if (settings_ && settings_->IsOpen()) settings_->Close();
+            ShowUpgradeCover();
+            // Flash writes stall the PSRAM frame buffer: anything that still redraws (live
+            // tiles, the status bar, a notification banner, an animation under the cover)
+            // makes the screen flicker. Nothing but the cover is ticked until the reboot.
+            return;
         } else if (upgrade_cover_ != nullptr) {   // the update failed: back to normal
             lv_obj_delete(upgrade_cover_);
             upgrade_cover_ = upgrade_label_ = upgrade_bar_ = nullptr;
             upgrade_percent_ = 0;
+            for (lv_obj_t* o : upgrade_hidden_) {
+                if (lv_obj_is_valid(o)) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+            }
+            upgrade_hidden_.clear();
         }
         home_.Tick(HomeEnabled(), !talking, pal.glow);
         extras_.Tick(idle && !home_.covering(), pal.glow);
@@ -693,6 +704,19 @@ void RobotFaceDisplay::ShowUpgradeCover() {
         lv_obj_align(note, LV_ALIGN_CENTER, 0, 120);
         upgrade_cover_ = c;
         upgrade_shown_ = -1;
+        // Hide everything under the cover, so no animation or clock there asks for a redraw.
+        upgrade_hidden_.clear();
+        for (lv_obj_t* parent : {lv_screen_active(), lv_layer_top()}) {
+            uint32_t n = lv_obj_get_child_count(parent);
+            for (uint32_t i = 0; i < n; i++) {
+                lv_obj_t* o = lv_obj_get_child(parent, i);
+                if (!lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+                    lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+                    upgrade_hidden_.push_back(o);
+                }
+            }
+        }
+        lv_anim_delete_all();   // nothing left to animate
     }
     int pct = upgrade_percent_.load();
     if (pct != upgrade_shown_) {

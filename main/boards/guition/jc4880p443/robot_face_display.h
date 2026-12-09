@@ -12,6 +12,7 @@
 #include "phone_ui.h"
 
 #include <atomic>
+#include <vector>
 #include <functional>
 #include <memory>
 #include <string>
@@ -185,6 +186,7 @@ private:
     void TickQuick();
     void ShowUpgradeCover();
     lv_obj_t* upgrade_cover_ = nullptr;   // still screen during an OTA update
+    std::vector<lv_obj_t*> upgrade_hidden_;   // hidden under the cover (shown again if the update fails)
     lv_obj_t* upgrade_label_ = nullptr;
     lv_obj_t* upgrade_bar_ = nullptr;
     int upgrade_shown_ = -1;
