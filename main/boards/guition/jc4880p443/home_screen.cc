@@ -326,6 +326,12 @@ void HomeScreen::OnLockDrag(lv_event_t* e) {
     if (code == LV_EVENT_PRESSED) {
         lv_anim_delete(lock, nullptr);
         self->lock_press_y_ = p.y;
+        // The start screen slides in from under the lock, not the assistant's face.
+        if (self->home_ != nullptr) {
+            lv_obj_remove_flag(self->home_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(self->home_);
+            lv_obj_move_foreground(lock);
+        }
     } else if (code == LV_EVENT_PRESSING) {
         int32_t dy = p.y - self->lock_press_y_;
         lv_obj_set_y(lock, dy < 0 ? dy : 0);
