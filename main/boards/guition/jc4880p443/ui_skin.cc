@@ -31,14 +31,13 @@ uint32_t SkinKey() {
 const char* StyleName(int style) {
     switch (style) {
         case 0: return "Windows Phone";
-        case 1: return "iPhone";
-        default: return "Mặt robot";
+        default: return "iPhone";
     }
 }
 
 bool StyleForcedByAdmin() {
     int p = RobotProfileStore::Instance().ui_style();
-    return p >= 0 && p <= 2;
+    return p == 0 || p == 1;
 }
 
 bool ApplyStyleChoice(int choice, void (*set_home)(void* ctx, bool on), void* ctx) {
@@ -48,7 +47,7 @@ bool ApplyStyleChoice(int choice, void (*set_home)(void* ctx, bool on), void* ct
         q.ui_style = choice;
         q.Save();
     }
-    if (set_home) set_home(ctx, choice != 2);
+    if (set_home) set_home(ctx, true);
     return true;
 }
 

@@ -223,8 +223,7 @@ Noto basic và Montserrat (thiếu dấu tiếng Việt) đã bỏ; font mặc �
 
 ### Hai kiểu giao diện: Windows Phone / iPhone
 
-Chọn ở ô **Giao diện** trong bảng kéo xuống (mở danh sách chọn: Windows Phone / iPhone /
-Mặt robot), ô chọn (dropdown) **Giao diện** trong Cài đặt, hoặc từ admin theo agent: profile `"ui_style": "metro" | "ios" | "face"`
+Chọn ở ô **Giao diện** trong bảng kéo xuống (mở danh sách chọn: Windows Phone / iPhone), ô chọn (dropdown) **Giao diện** trong Cài đặt, hoặc từ admin theo agent: profile `"ui_style": "metro" | "ios"`
 (ưu tiên hơn lựa chọn trên máy). **Màu nhấn** (8 màu Windows Phone) chọn trong Cài đặt.
 Đổi là dựng lại ngay, không cần khởi động lại; chỉ kiểu đang dùng được dựng (không tốn RAM).
 

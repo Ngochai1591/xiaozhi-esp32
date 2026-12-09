@@ -150,13 +150,11 @@ void SettingsPanel::Open(const lv_font_t* font) {
     if (cb_.get_dark && cb_.get_dark()) lv_obj_add_state(dark, LV_STATE_CHECKED);
     lv_obj_add_event_cb(dark, OnDark, LV_EVENT_VALUE_CHANGED, this);
 
-    // (robot face only = "Mặt robot" in the Giao diện select box below)
-
-    // Look: Windows Phone / iPhone / robot face only (select box)
+    // Look: Windows Phone / iPhone (select box). The robot face is the assistant app.
     row = MakeRow(card);
     lv_label_set_text(lv_label_create(row), "Giao diện");
     style_dd_ = lv_dropdown_create(row);
-    lv_dropdown_set_options(style_dd_, "Windows Phone\niPhone\nMặt robot");
+    lv_dropdown_set_options(style_dd_, "Windows Phone\niPhone");
     lv_dropdown_set_selected(style_dd_, CurrentStyle());
     lv_obj_set_width(style_dd_, 250);
     if (font != nullptr) {
@@ -282,7 +280,6 @@ void SettingsPanel::OnMicGainDone(lv_event_t* e) {
 }
 
 int SettingsPanel::CurrentStyle() {
-    if (cb_.get_home && !cb_.get_home()) return 2;
     return EffectiveStyle() == UiStyle::kIos ? 1 : 0;
 }
 

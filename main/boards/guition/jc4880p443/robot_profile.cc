@@ -65,7 +65,7 @@ bool RobotProfileStore::Parse(const std::string& json, RobotProfile& out, std::s
     cJSON* style = cJSON_GetObjectItem(root, "ui_style");
     if (cJSON_IsString(style)) {
         std::string v = style->valuestring;
-        p.ui_style = v == "metro" ? 0 : v == "ios" ? 1 : v == "face" ? 2 : -1;
+        p.ui_style = v == "metro" ? 0 : v == "ios" ? 1 : -1;   // old "face" = no override
     }
     cJSON* orient = cJSON_GetObjectItem(root, "orientation");
     if (cJSON_IsString(orient)) {

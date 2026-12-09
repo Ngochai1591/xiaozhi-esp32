@@ -117,6 +117,16 @@ void RobotFaceDisplay::SetupUI() {
     }
     LcdDisplay::SetupUI();  // creates the shared labels (status, subtitle, popups)
 
+    // Dark by default: a full flash (merged-binary.bin at 0x0) wipes the NVS, so a device
+    // without a saved choice starts dark; a choice made later is kept.
+    {
+        Settings display_settings("display", false);
+        if (display_settings.GetString("theme").empty()) {
+            auto* dark = LvglThemeManager::GetInstance().GetTheme("dark");
+            if (dark != nullptr) LcdDisplay::SetTheme(dark);
+        }
+    }
+
     DisplayLockGuard lock(this);
     lv_obj_t* screen = lv_screen_active();
     // Nothing on this screen should scroll (the scaled notice label is wider than
@@ -597,14 +607,9 @@ void RobotFaceDisplay::ApplyLock(bool on) {
 
 // Quick settings that act over time: "Tắt mic" ends a running chat, "Tự tắt màn" turns
 // the screen off after a while without touches (not in the assistant or the photo frame).
-// Phone shell on? The admin's profile ("ui_style", then "home") wins over the local switch.
+// The phone shell is always on: the robot face is the assistant app, not a look.
 bool RobotFaceDisplay::HomeEnabled() {
-    auto& profile = RobotProfileStore::Instance();
-    int style = profile.ui_style();
-    if (style == 2) return false;
-    if (style == 0 || style == 1) return true;
-    int hp = profile.home();
-    return (hp >= 0 ? hp : local_home_.load()) == 1;
+    return true;
 }
 
 void RobotFaceDisplay::OnFaceTap() {

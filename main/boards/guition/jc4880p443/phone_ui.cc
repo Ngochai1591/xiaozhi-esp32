@@ -639,10 +639,8 @@ void PhoneUi::UpdateShadeInfo() {
     lv_label_set_text(shade_wifi_, text.c_str());
 }
 
-// 0 Windows Phone, 1 iPhone, 2 robot face only
+// 0 Windows Phone, 1 iPhone
 int PhoneUi::CurrentStyle() {
-    auto& c = cb_.toggles;
-    if (c.get_home && !c.get_home()) return 2;
     return EffectiveStyle() == UiStyle::kIos ? 1 : 0;
 }
 
@@ -887,7 +885,7 @@ void PhoneUi::ShowStylePicker() {
     lv_obj_set_style_text_color(title, lv_color_hex(kMuted), 0);
     lv_label_set_text(title, "Giao diện");
     int cur = CurrentStyle();
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         lv_obj_t* btn = lv_button_create(card);
         lv_obj_set_size(btn, lv_pct(100), 72);
         lv_obj_set_style_radius(btn, sk.ios ? 18 : 0, 0);
@@ -928,7 +926,7 @@ void PhoneUi::OnPowerButton(lv_event_t* e) {
         case 0: if (self->cb_.lock) self->cb_.lock(); break;
         case 1: if (self->cb_.reboot) self->cb_.reboot(); break;
         case 2: if (self->cb_.open_settings) self->cb_.open_settings(); break;
-        case 10: case 11: case 12:
+        case 10: case 11:
             ApplyStyleChoice(id - 10, [](void* ctx, bool on) {
                 auto* ui = static_cast<PhoneUi*>(ctx);
                 if (ui->cb_.toggles.set_home) ui->cb_.toggles.set_home(on);
