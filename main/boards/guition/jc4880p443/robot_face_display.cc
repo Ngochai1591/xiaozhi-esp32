@@ -405,6 +405,10 @@ void RobotFaceDisplay::SetupUI() {
     }
     // The touch hook is attached in TickPanels() (the touch input may register later).
 
+    // Boot straight into the lock screen: the first panel tick can come seconds later
+    // while the rest of the system starts, and the face would show until then.
+    if (HomeEnabled()) home_.StartLocked();
+
     ApplyStyle();
     ApplyLook(ComputeLook());
     timer_ = lv_timer_create(TimerCb, 33, this);

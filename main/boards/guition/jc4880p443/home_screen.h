@@ -46,6 +46,7 @@ public:
     // conversation that is being closed is still busy).
     void GoHome();
     void ShowLock();
+    void StartLocked();   // at boot: straight to the lock screen, before the first Tick
     bool InApp() const { return enabled_ && mode_ != Mode::kHome && mode_ != Mode::kLock; }
     bool InFrame() const { return enabled_ && mode_ == Mode::kFrame; }
     bool InLock() const { return enabled_ && mode_ == Mode::kLock; }

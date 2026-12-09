@@ -901,6 +901,12 @@ void HomeScreen::GoHome() {
     Show(Mode::kHome);
 }
 
+void HomeScreen::StartLocked() {
+    if (frame_ == nullptr) return;
+    enabled_ = true;
+    Show(Mode::kLock);
+}
+
 void HomeScreen::ShowLock() {
     if (!enabled_) return;
     hold_home_ = true;
