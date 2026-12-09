@@ -69,8 +69,9 @@ https://github.com/ultramcu/guition-jc4880p4-bsp (MIT).
   the visitor looks at the robot (head direction from the 5 face landmarks).
 - Same person? Every `PRESENCE_FEAT_EVERY_MS` the board computes a signature of the
   visitor and compares it with the visit's (RAM only, never stored or sent): a face
-  embedding when ESP-DL `human_face_recognition` is in the build (it does not fit the
-  6.5 MB app slot today), otherwise a colour signature of the clothes (or of the head).
+  embedding (ESP-DL `human_face_recognition`, MFN, about 80 ms) when the
+  `human_face_feat` partition holds the model, otherwise a colour signature of the
+  clothes (or of the head).
   `PRESENCE_SWITCH_FRAMES` mismatches in a row = another person.
 - When a visit ends, a running conversation ends (answer aborted, listening stopped), and
   the server gets an MCP notification `notifications/visitor` with `event`
@@ -95,12 +96,16 @@ a label font it drew nothing on the device (cause under investigation, see the
 
 ## Partition table
 
-`partitions/v2/16m_jc4880p443.csv`: two 6.5 MB app slots (OTA kept) and a
-2.9 MB assets partition. The app (~6.0 MB) grew past the stock 3.9 MB slots
-with ESP-DL face detection. The default assets carry only the wake word model
-(no CJK "common" font, `DEFAULT_ASSETS_SKIP_TEXT_FONT` in main/CMakeLists.txt),
-so an emoji pack made in the admin theme generator has ~2.4 MB of room; choose
-no extra font there. Switching from the stock table needs a full erase once.
+`partitions/v2/16m_jc4880p443.csv`: two 6.5 MB app slots (OTA kept), a 1.4 MB
+`human_face_feat` partition with the ESP-DL face-recognition model (MFN, ~1.3 MB, kept
+once instead of in both app slots) and a 1.5 MB assets partition. The default assets
+carry only the wake word model (no CJK "common" font, `DEFAULT_ASSETS_SKIP_TEXT_FONT`
+in main/CMakeLists.txt), so an emoji pack made in the admin theme generator has about
+1 MB of room; choose no extra font there.
+
+A new partition table needs a full flash once (`merged-binary.bin` at `0x0`, which also
+writes the model and wipes the NVS: Wi-Fi and settings). OTA cannot change it: an app
+updated over the air on the old table runs without the model (colour signatures).
 
 ## Online assets flash
 

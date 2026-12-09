@@ -1,10 +1,15 @@
 # ESP-IDF Partition Table - Guition JC4880P443 (16MB)
 # Bigger app slots for on-device face detection (ESP-DL); assets hold no CJK
 # font (the board embeds its own Vietnamese font), so they can be smaller.
-# Name,   Type, SubType, Offset,  Size, Flags
-nvs,      data, nvs,     0x9000,    0x4000,
-otadata,  data, ota,     0xd000,    0x2000,
-phy_init, data, phy,     0xf000,    0x1000,
-ota_0,    app,  ota_0,   0x20000,   0x680000,
-ota_1,    app,  ota_1,   0x6a0000,  0x680000,
-assets,   data, spiffs,  0xd20000,  0x2e0000,
+# The face-recognition model (ESP-DL human_face_recognition, MFN ~1.3 MB) lives once in
+# its own partition instead of in both app slots. It is written by a full flash
+# (merged-binary.bin at 0x0); an OTA app on a device with the old table simply runs
+# without it (colour signatures, see face_detect_wrapper.cc).
+# Name,          Type, SubType, Offset,    Size, Flags
+nvs,             data, nvs,     0x9000,    0x4000,
+otadata,         data, ota,     0xd000,    0x2000,
+phy_init,        data, phy,     0xf000,    0x1000,
+ota_0,           app,  ota_0,   0x20000,   0x680000,
+ota_1,           app,  ota_1,   0x6a0000,  0x680000,
+human_face_feat, data, spiffs,  0xd20000,  0x160000,
+assets,          data, spiffs,  0xe80000,  0x180000,

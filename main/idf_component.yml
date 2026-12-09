@@ -5,6 +5,12 @@ dependencies:
     version: ~0.5.3
     rules:
     - if: target == esp32p4 && $CONFIG{BOARD_TYPE_GUITION_JC4880P443} == True
+  # Face embeddings for the same robot: is the visitor in front still the same person?
+  # (RAM only, never stored or sent; see presence_detector.cc). Model in its own partition.
+  espressif/human_face_recognition:
+    version: ~0.3.2
+    rules:
+    - if: target == esp32p4 && $CONFIG{BOARD_TYPE_GUITION_JC4880P443} == True
   espressif/ip101:
     version: ^1.1.0
     rules:

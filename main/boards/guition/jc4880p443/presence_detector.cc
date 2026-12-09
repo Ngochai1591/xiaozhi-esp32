@@ -108,8 +108,6 @@ void PresenceDetector::Loop() {
     int64_t last_log = 0, last_voice = 0;
     int64_t listening_since = 0, last_activity = 0, last_face = 0;
     bool warned_format = false;
-    // face embeddings when the recognition model is built in, colour signatures otherwise
-    const float same_person = FaceFeatAvailable() ? PRESENCE_SAME_PERSON : PRESENCE_SAME_LOOK;
 
     bool switched = false;
     auto end_visit = [&](const char* why, bool looking, int faces) {
@@ -193,6 +191,8 @@ void PresenceDetector::Loop() {
                     v.mismatch = 0;
                 } else {
                     float sim = FaceSimilarity(v.feat, feat);
+                    // face embeddings are long (hundreds of values), colour signatures 64/65
+                    float same_person = feat.size() > 100 ? PRESENCE_SAME_PERSON : PRESENCE_SAME_LOOK;
                     if (sim < same_person) {
                         v.mismatch++;
                         ESP_LOGI(TAG, "visit %d: different face? similarity %.2f (%d)", v.id, sim, v.mismatch);

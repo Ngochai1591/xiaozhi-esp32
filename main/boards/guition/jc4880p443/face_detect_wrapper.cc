@@ -1,5 +1,8 @@
 #include "face_detect_wrapper.h"
 
+#include <esp_log.h>
+#include <esp_partition.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -84,7 +87,29 @@ void Signature(const uint8_t* data, int w, int h, FacePix pix, const std::vector
 bool FaceDetectAvailable() { return true; }
 
 #ifdef HAVE_FACE_FEAT
-bool FaceFeatAvailable() { return true; }
+// The model sits in the "human_face_feat" partition, written only by a full flash. A
+// device that got this app over the air may still have the old partition table (no such
+// partition) or an empty one: then colour signatures are used and the model is never
+// loaded (loading it from nothing would crash).
+bool FaceFeatAvailable() {
+    static int present = -1;
+    if (present < 0) {
+        present = 0;
+        const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                            ESP_PARTITION_SUBTYPE_ANY, "human_face_feat");
+        uint8_t head[16];
+        if (p != nullptr && esp_partition_read(p, 0, head, sizeof(head)) == ESP_OK) {
+            for (uint8_t b : head) {
+                if (b != 0xFF) {
+                    present = 1;
+                    break;
+                }
+            }
+        }
+        ESP_LOGI("FaceFeat", "face recognition model %s", present ? "found" : "missing: colour signatures");
+    }
+    return present == 1;
+}
 #else
 bool FaceFeatAvailable() { return false; }
 #endif
