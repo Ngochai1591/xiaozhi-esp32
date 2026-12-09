@@ -29,6 +29,7 @@ public:
     static WeatherService& Instance();
     void Start(std::function<void(const WeatherData&)> on_update);
     void SetLocation(const std::string& name, double lat, double lon);
+    void RefreshNow();   // fetch again now (pull to refresh). Any task.
 
 private:
     static void TaskEntry(void* arg);

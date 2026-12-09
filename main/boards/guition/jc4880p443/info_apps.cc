@@ -158,6 +158,11 @@ void InfoApps::Layout() {
 }
 
 void InfoApps::Show(int id) {
+    if (id != shown_) {
+        HidePill();
+        pull_on_ = false;
+        refreshing_ = -1;
+    }
     for (int i = 0; i < kCount; i++) {
         if (root_[i] == nullptr) continue;
         if (i == id) {
@@ -175,6 +180,21 @@ void InfoApps::Show(int id) {
 
 void InfoApps::Tick() {
     if (shown_ < 0 || shown_ >= kCount) return;
+    if (refreshing_ >= 0) {
+        if (version_.load() != refresh_ver_) {
+            refreshing_ = -1;
+            ShowPill("Đã cập nhật");
+            done_ms_ = lv_tick_get() | 1;
+        } else if (lv_tick_elaps(refresh_ms_) > 10000) {
+            refreshing_ = -1;
+            ShowPill(shown_ == kWeather ? "Không lấy được thời tiết" : "Chưa có gì mới");
+            done_ms_ = lv_tick_get() | 1;
+        }
+    }
+    if (done_ms_ != 0 && lv_tick_elaps(done_ms_) > 1500) {
+        done_ms_ = 0;
+        HidePill();
+    }
     bool dirty;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -421,6 +441,73 @@ void InfoApps::Load() {
 static void SaveList(const char* key, const std::string& json) {
     Settings robot("robot", true);
     robot.SetString(key, json.size() < 3900 ? json : std::string("[]"));
+}
+
+// ---------------------------------------------------------------- pull to refresh
+void InfoApps::ShowPill(const char* text) {
+    if (shown_ < 0 || shown_ >= kCount || root_[shown_] == nullptr) return;
+    const Skin& sk = CurrentSkin();
+    if (pill_ == nullptr) {
+        pill_ = Plain(root_[shown_]);
+        lv_obj_set_size(pill_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_color(pill_, lv_color_hex(sk.app_text), 0);
+        lv_obj_set_style_bg_opa(pill_, LV_OPA_80, 0);
+        lv_obj_set_style_radius(pill_, 20, 0);
+        lv_obj_set_style_pad_hor(pill_, 18, 0);
+        lv_obj_set_style_pad_ver(pill_, 8, 0);
+        lv_obj_remove_flag(pill_, LV_OBJ_FLAG_CLICKABLE);
+        pill_label_ = Label(pill_, "", sk.app_bg, false, sk.small);
+    }
+    lv_label_set_text(pill_label_, text);
+    lv_obj_move_foreground(pill_);
+    int32_t body_y = sk.ios ? 104 : 136;
+    int32_t pull = pull_on_ ? (pull_dy_ > 120 ? 120 : pull_dy_) / 3 : 20;
+    lv_obj_align(pill_, LV_ALIGN_TOP_MID, 0, body_y - 8 + pull);
+}
+
+void InfoApps::HidePill() {
+    if (pill_ != nullptr) lv_obj_delete(pill_);
+    pill_ = pill_label_ = nullptr;
+    done_ms_ = 0;
+}
+
+void InfoApps::OnTouch(lv_event_code_t code, lv_point_t p, bool covered) {
+    if (shown_ < 0 || shown_ >= kCount || body_[shown_] == nullptr) return;
+    constexpr int32_t kPull = 90;   // px down before letting go refreshes
+    if (code == LV_EVENT_PRESSED) {
+        int32_t body_y = lv_obj_get_y(body_[shown_]);
+        pull_on_ = !covered && refreshing_ < 0 && p.y > body_y && p.y < (int32_t)LV_VER_RES - kBottom &&
+                   lv_obj_get_scroll_y(body_[shown_]) <= 0;
+        pull_y0_ = p.y;
+        pull_dy_ = 0;
+    } else if (!pull_on_) {
+        return;
+    } else if (code == LV_EVENT_PRESSING) {
+        // the list scrolled down instead (finger going up first): not a refresh
+        if (lv_obj_get_scroll_y(body_[shown_]) > 4) {
+            pull_on_ = false;
+            if (done_ms_ == 0) HidePill();
+            return;
+        }
+        pull_dy_ = p.y - pull_y0_;
+        if (pull_dy_ > 24) {
+            done_ms_ = 0;
+            ShowPill(pull_dy_ >= kPull ? "Thả để làm mới" : "Kéo xuống để làm mới");
+        }
+    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        bool go = code == LV_EVENT_RELEASED && pull_dy_ >= kPull;
+        pull_on_ = false;
+        if (!go) {
+            if (done_ms_ == 0) HidePill();
+            return;
+        }
+        ESP_LOGI(TAG, "pull to refresh: app %d", shown_);
+        refreshing_ = shown_;
+        refresh_ms_ = lv_tick_get();
+        refresh_ver_ = version_.load();
+        ShowPill("Đang làm mới...");
+        if (refresh_) refresh_(shown_);
+    }
 }
 
 bool InfoApps::SetEvents(const std::string& json, std::string* error) {

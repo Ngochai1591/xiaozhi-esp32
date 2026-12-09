@@ -297,3 +297,11 @@ Mỗi lần kiểm tra OTA (lúc khởi động và 30 phút một lần), phầ
 
 Khi trả lời, mặt robot theo cảm xúc server gửi: vui (mắt cong, má hồng), buồn (mắt thấp, khép hờ),
 ngạc nhiên (mắt to), bối rối, suy nghĩ. Mở app có hiệu ứng mờ dần ngắn.
+
+### Kéo xuống để làm mới (các app)
+
+Trong Thời tiết, Lịch, Ghi chú, Tin tức: kéo danh sách xuống (khi đang ở đầu) quá ~90 px rồi thả.
+Thời tiết: robot tự lấy lại từ Open-Meteo. Lịch / Ghi chú / Tin tức: robot gửi server MCP notification
+`{"jsonrpc":"2.0","method":"notifications/refresh","params":{"app":"calendar"|"notes"|"news"}}`, server
+trả lời bằng `self.home.set_events` / `set_notes` / `set_news`. Có dữ liệu mới trong 10 giây thì hiện
+"Đã cập nhật", không thì "Chưa có gì mới".

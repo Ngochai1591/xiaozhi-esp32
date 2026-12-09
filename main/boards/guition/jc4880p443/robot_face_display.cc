@@ -445,6 +445,12 @@ void RobotFaceDisplay::TouchEvent(lv_event_t* e) {
     lv_point_t p = {0, 0};
     if (indev != nullptr) lv_indev_get_point(indev, &p);
     if (self->locked_.load()) return;   // screen off: touches do nothing
+    if (code == LV_EVENT_PRESSED || code == LV_EVENT_PRESSING || code == LV_EVENT_RELEASED ||
+        code == LV_EVENT_PRESS_LOST) {
+        bool covered = (self->settings_ && self->settings_->IsOpen()) || self->phone_.shade_open() ||
+                       kiosk::PadOpen();
+        self->home_.apps().OnTouch(code, p, covered);   // pull to refresh in the apps
+    }
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         // The settings panel covers the gesture zones: swipe up from the bottom edge or
         // right from the left edge closes it, like an app.

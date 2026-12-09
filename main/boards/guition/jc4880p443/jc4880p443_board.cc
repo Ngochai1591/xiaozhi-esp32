@@ -445,6 +445,21 @@ public:
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();
         }
+        // Pull to refresh in the apps: the robot fetches the weather itself; the calendar,
+        // notes and news come from the server (it answers with self.home.set_*).
+        if (display_ != nullptr) {
+            display_->apps().SetRefreshHandler([](int id) {
+                if (id == InfoApps::kWeather) {
+                    WeatherService::Instance().RefreshNow();
+                    return;
+                }
+                const char* app = id == InfoApps::kCalendar ? "calendar" : id == InfoApps::kNotes ? "notes" : "news";
+                char buf[120];
+                snprintf(buf, sizeof(buf),
+                         R"({"jsonrpc":"2.0","method":"notifications/refresh","params":{"app":"%s"}})", app);
+                Application::GetInstance().SendMcpMessage(buf);
+            });
+        }
         // New firmware every 30 min while nobody uses the robot (5 min without a touch,
         // the assistant closed or the screen off), or now from the power menu.
         UpdateChecker::Instance().Start(

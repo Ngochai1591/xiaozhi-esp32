@@ -3,6 +3,7 @@
 #include <lvgl.h>
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -20,6 +21,9 @@
 //   self.home.set_events   {"events": "[{\"time\":\"08:00\",\"title\":\"...\",\"date\":\"2026-12-07\"}]"}
 //   self.home.set_notes    {"notes":  "[{\"text\":\"...\",\"meta\":\"Hôm nay\"}]"}
 //   self.home.set_news     {"news":   "[{\"title\":\"...\",\"source\":\"VnExpress\",\"time\":\"1 giờ trước\"}]"}
+// Pull down in an app to refresh it: the weather is fetched again on the robot; for the
+// others the server gets an MCP notification and answers with the setters above:
+//   {"jsonrpc":"2.0","method":"notifications/refresh","params":{"app":"calendar"|"notes"|"news"}}
 // Lists are kept in NVS. UI calls run on the LVGL task; the setters and getters are thread-safe.
 class InfoApps {
 public:
@@ -31,6 +35,10 @@ public:
     void Layout();
     void Show(int id);   // -1 hides them all
     void Tick();
+    // Pull to refresh: what to do for app `id` (InfoApps::Id). Called on the LVGL task.
+    void SetRefreshHandler(std::function<void(int id)> handler) { refresh_ = std::move(handler); }
+    // Touches from the display's input hook (LVGL task); covered = a panel is on top.
+    void OnTouch(lv_event_code_t code, lv_point_t p, bool covered);
 
     bool SetEvents(const std::string& json, std::string* error);
     bool SetNotes(const std::string& json, std::string* error);
@@ -54,6 +62,8 @@ private:
     void BuildWeather(lv_obj_t* body);
     void BuildCalendar(lv_obj_t* body);
     void BuildList(lv_obj_t* body, const std::vector<Item>& items, bool news, const char* empty);
+    void ShowPill(const char* text);
+    void HidePill();
 
     lv_obj_t* screen_ = nullptr;
     const lv_font_t* icon_font_ = nullptr;
@@ -63,6 +73,15 @@ private:
     lv_obj_t* body_[kCount] = {};
     int shown_ = -1;
     int built_day_ = -1;
+
+    // pull to refresh
+    std::function<void(int)> refresh_;
+    bool pull_on_ = false;
+    int32_t pull_y0_ = 0, pull_dy_ = 0;
+    lv_obj_t* pill_ = nullptr;
+    lv_obj_t* pill_label_ = nullptr;
+    int refreshing_ = -1;          // app waiting for new data
+    uint32_t refresh_ms_ = 0, refresh_ver_ = 0, done_ms_ = 0;
 
     std::mutex mutex_;
     std::vector<Item> events_, notes_, news_;

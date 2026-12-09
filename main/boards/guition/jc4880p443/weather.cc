@@ -86,6 +86,10 @@ void WeatherService::Start(std::function<void(const WeatherData&)> on_update) {
     task_ = handle;
 }
 
+void WeatherService::RefreshNow() {
+    if (task_ != nullptr) xTaskNotifyGive(static_cast<TaskHandle_t>(task_));
+}
+
 void WeatherService::SetLocation(const std::string& name, double lat, double lon) {
     {
         std::lock_guard<std::mutex> lock(g_mutex);
