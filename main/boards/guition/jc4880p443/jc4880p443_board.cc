@@ -408,6 +408,10 @@ public:
             "Return the last lines of the device log (newest last).",
             PropertyList({Property("lines", kPropertyTypeInteger, 120, 10, 200)}),
             [](const PropertyList& properties) -> ReturnValue {
+                if (!log_capture::Enabled()) {
+                    log_capture::SetEnabled(true);   // from now on (stays on until the next reboot)
+                    return std::string("(log capture started now: read again in a few seconds)");
+                }
                 return log_capture::Snapshot(properties["lines"].value<int>());
             });
 
@@ -439,7 +443,7 @@ public:
     }
 
     GuitionJc4880p443() : boot_button_(BOOT_BUTTON_GPIO) {
-        log_capture::Install();   // keep the log from boot (screen + admin: self.debug.get_logs)
+        log_capture::Install();   // hook only; capture starts with the on-screen log or the admin
         RobotProfileStore::Instance().Load();
         QuickState::Get().Load();
         InitializeI2c();

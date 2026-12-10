@@ -33,7 +33,7 @@ bool PresenceDetector::Start() {
     }
     // Stack in PSRAM: internal RAM is kept for the Wi-Fi co-processor driver's DMA
     // buffers. This task grabs frames and runs the detector; it never writes flash.
-    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(TaskEntry, "presence", 16 * 1024, this, 2, nullptr, 1,
+    BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(TaskEntry, "presence", 32 * 1024, this, 2, nullptr, 1,
                                                     MALLOC_CAP_SPIRAM);
     if (ok != pdPASS) ESP_LOGE(TAG, "cannot start the presence task");
     return ok == pdPASS;

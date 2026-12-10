@@ -23,6 +23,7 @@ int s_count = 0;
 char s_cur[kLineLen];
 int s_cur_len = 0;
 std::atomic<uint32_t> s_seq{0};
+std::atomic<bool> s_enabled{false};
 bool s_installed = false;
 vprintf_like_t s_prev = nullptr;
 
@@ -42,8 +43,10 @@ void CommitLine() {
 }
 
 int Hook(const char* fmt, va_list args) {
-    if (s_ring != nullptr) {
-        char buf[kLineLen];  // small: this runs on the stack of whichever task logs
+    // Formatting here runs on the stack of whichever task logs, some of them small: only
+    // while someone looks (on-screen log, or the admin asked for it).
+    if (s_ring != nullptr && s_enabled.load(std::memory_order_relaxed)) {
+        char buf[128];
         va_list copy;
         va_copy(copy, args);
         int n = vsnprintf(buf, sizeof(buf), fmt, copy);
@@ -80,7 +83,13 @@ void Install() {
     s_prev = esp_log_set_vprintf(Hook);
 }
 
-void SetEnabled(bool) {}
+void SetEnabled(bool enabled) {
+    s_enabled.store(enabled, std::memory_order_relaxed);
+}
+
+bool Enabled() {
+    return s_enabled.load(std::memory_order_relaxed);
+}
 
 uint32_t Sequence() {
     return s_seq.load(std::memory_order_relaxed);
