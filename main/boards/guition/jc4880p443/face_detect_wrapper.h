@@ -23,6 +23,9 @@ bool FaceDetectAvailable();
 // True when signatures are face embeddings (ESP-DL human_face_recognition), false when
 // they are colour signatures.
 bool FaceFeatAvailable();
+// Probe the model partition and load the model. Touches the flash: call it once at boot
+// from a task whose stack is in internal RAM (not from the presence task).
+void FaceFeatPrepare();
 // Runs detection and returns the largest face with score >= min_score. With `feat`, also
 // fills an L2-normalised signature of that visitor: a face embedding when the ESP-DL
 // recognition component is built in (about 80 ms more), otherwise a colour signature of

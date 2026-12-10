@@ -6,6 +6,7 @@
 #include "robot_face_display.h"
 #include "lvgl_theme.h"
 #include "presence_detector.h"
+#include "face_detect_wrapper.h"
 #include "robot_profile.h"
 #include "wallpaper.h"
 #include "weather.h"
@@ -457,6 +458,9 @@ public:
             if (display_ != nullptr) display_->apps().SetWeather(data);
         });
         if (camera_ != nullptr && display_ != nullptr) {
+            // Here, on the main task: the presence task's stack is in PSRAM and must not
+            // touch the flash (probing the model partition, loading the model).
+            FaceFeatPrepare();
             presence_ = new PresenceDetector(camera_, display_);
             presence_->Start();
         }

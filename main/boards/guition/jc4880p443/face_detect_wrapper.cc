@@ -91,27 +91,43 @@ bool FaceDetectAvailable() { return true; }
 // device that got this app over the air may still have the old partition table (no such
 // partition) or an empty one: then colour signatures are used and the model is never
 // loaded (loading it from nothing would crash).
-bool FaceFeatAvailable() {
-    static int present = -1;
-    if (present < 0) {
-        present = 0;
-        const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
-                                                            ESP_PARTITION_SUBTYPE_ANY, "human_face_feat");
-        uint8_t head[16];
-        if (p != nullptr && esp_partition_read(p, 0, head, sizeof(head)) == ESP_OK) {
-            for (uint8_t b : head) {
-                if (b != 0xFF) {
-                    present = 1;
-                    break;
-                }
+//
+// Probing the partition and loading the model touch the flash, which a task whose stack
+// is in PSRAM (the presence task) must not do: FaceFeatPrepare() runs both at boot on the
+// main task; FaceFeatAvailable() only reports the result.
+namespace {
+int g_feat_present = 0;              // set once by FaceFeatPrepare()
+HumanFaceFeat* g_feat_model = nullptr;
+}  // namespace
+
+void FaceFeatPrepare() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                        ESP_PARTITION_SUBTYPE_ANY, "human_face_feat");
+    uint8_t head[16];
+    bool present = false;
+    if (p != nullptr && esp_partition_read(p, 0, head, sizeof(head)) == ESP_OK) {
+        for (uint8_t b : head) {
+            if (b != 0xFF) {
+                present = true;
+                break;
             }
         }
-        ESP_LOGI("FaceFeat", "face recognition model %s", present ? "found" : "missing: colour signatures");
     }
-    return present == 1;
+    if (present) {
+        g_feat_model = new HumanFaceFeat(static_cast<HumanFaceFeat::model_type_t>(CONFIG_DEFAULT_HUMAN_FACE_FEAT_MODEL),
+                                         false);   // load now, here
+        g_feat_present = 1;
+    }
+    ESP_LOGI("FaceFeat", "face recognition model %s", present ? "found and loaded" : "missing: colour signatures");
 }
+
+bool FaceFeatAvailable() { return g_feat_present == 1; }
 #else
 bool FaceFeatAvailable() { return false; }
+void FaceFeatPrepare() {}
 #endif
 
 bool FaceDetectLargest(const uint8_t* data, uint16_t width, uint16_t height, FacePix pix,
@@ -150,8 +166,7 @@ bool FaceDetectLargest(const uint8_t* data, uint16_t width, uint16_t height, Fac
     HeadDirection(best->keypoint, out);
 #ifdef HAVE_FACE_FEAT
     if (feat && best->keypoint.size() >= 10 && FaceFeatAvailable()) {
-        static HumanFaceFeat* feat_model = new HumanFaceFeat();
-        dl::TensorBase* t = feat_model->run(img, best->keypoint);
+        dl::TensorBase* t = g_feat_model->run(img, best->keypoint);
         if (t != nullptr && t->size > 0 && (size_t)t->get_bytes() == (size_t)t->size * sizeof(float)) {
             const float* f = static_cast<const float*>(t->data);
             feat->assign(f, f + t->size);
@@ -174,6 +189,7 @@ bool FaceDetectLargest(const uint8_t* data, uint16_t width, uint16_t height, Fac
 
 bool FaceDetectAvailable() { return false; }
 bool FaceFeatAvailable() { return false; }
+void FaceFeatPrepare() {}
 
 bool FaceDetectLargest(const uint8_t*, uint16_t, uint16_t, FacePix, float, FaceBox&, std::vector<float>* feat) {
     if (feat) feat->clear();
