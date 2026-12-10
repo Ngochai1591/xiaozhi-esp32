@@ -18,29 +18,6 @@
 
 #include "board.h"
 
-#if CONFIG_LCD_DSI_ISR_CACHE_SAFE
-#include <esp_attr.h>
-#include <esp_lcd_mipi_dsi.h>
-
-namespace {
-// With CONFIG_LCD_DSI_ISR_CACHE_SAFE the DSI frame interrupt keeps running while the
-// cache is off (flash erase/write), so the panel no longer blinks during an OTA update.
-// The DPI driver then only accepts callbacks in IRAM with a context in internal RAM;
-// esp_lvgl_port's own flush-ready callback is neither (its registration fails quietly),
-// so MipiLcdDisplay registers this one instead. Without DMA2D the driver calls it from
-// draw_bitmap, on the LVGL task, so calling into LVGL here is fine.
-lv_display_t* s_dpi_display = nullptr;   // .bss: internal RAM
-
-bool IRAM_ATTR DpiColorTransDone(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void* ctx) {
-    lv_display_t* display = *static_cast<lv_display_t**>(ctx);
-    if (display != nullptr) {
-        lv_display_flush_ready(display);
-    }
-    return false;
-}
-}  // namespace
-#endif
-
 #define TAG "LcdDisplay"
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
@@ -338,13 +315,6 @@ MipiLcdDisplay::MipiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel
         ESP_LOGE(TAG, "Failed to add display");
         return;
     }
-#if CONFIG_LCD_DSI_ISR_CACHE_SAFE
-    s_dpi_display = display_;
-    esp_lcd_dpi_panel_event_callbacks_t dpi_cbs = {};
-    dpi_cbs.on_color_trans_done = DpiColorTransDone;
-    ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(panel, &dpi_cbs, &s_dpi_display));
-    ESP_LOGI(TAG, "DSI ISR cache safe: flush-ready callback in IRAM");
-#endif
 
     if (offset_x != 0 || offset_y != 0) {
         lv_display_set_offset(display_, offset_x, offset_y);
