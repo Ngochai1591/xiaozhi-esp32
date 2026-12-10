@@ -96,6 +96,7 @@ struct PresenceDetector::Visit {
     std::vector<float> feat;     // running average embedding of this visitor (RAM only)
     int64_t first_seen = 0, last_seen = 0, last_feat = 0, last_look = 0;
     int mismatch = 0;            // embeddings in a row that look like someone else
+    int64_t back_at = 0;         // face seen again after a gap (someone may have taken the place)
     bool greeted = false;
     bool after_switch = false;   // took over from the previous visitor: greet once the old chat ends
 };
@@ -184,8 +185,15 @@ void PresenceDetector::Loop() {
         if (found) {
             if (face.frontal) last_look_ms_ = now;
 
+            if (v.active && now - v.last_seen > PRESENCE_GAP_MS) v.back_at = now;
+
             // Still the same person? (signature similarity below same_person, several times in a row)
-            if (v.active && !feat.empty()) {
+            // Only on good views (looking at the robot, close enough): a turned or tilted head
+            // gives a poor embedding. During a conversation a swap is only believed right after
+            // a gap in view (people do not swap places in front of the camera without one),
+            // or after many clear mismatches.
+            bool good_view = face.frontal && face.width >= PRESENCE_MIN_FACE_WIDTH * 1.3f;
+            if (v.active && !feat.empty() && good_view) {
                 if (v.feat.empty() || v.feat.size() != feat.size()) {
                     v.feat = feat;   // first one, or another kind (body came into view): start over
                     v.mismatch = 0;
@@ -193,10 +201,12 @@ void PresenceDetector::Loop() {
                     float sim = FaceSimilarity(v.feat, feat);
                     // face embeddings are long (hundreds of values), colour signatures 64/65
                     float same_person = feat.size() > 100 ? PRESENCE_SAME_PERSON : PRESENCE_SAME_LOOK;
+                    bool after_gap = v.back_at != 0 && now - v.back_at < 5000;
+                    int needed = (!talking || after_gap) ? PRESENCE_SWITCH_FRAMES : PRESENCE_SWITCH_FRAMES_TALKING;
                     if (sim < same_person) {
                         v.mismatch++;
-                        ESP_LOGI(TAG, "visit %d: different face? similarity %.2f (%d)", v.id, sim, v.mismatch);
-                        if (v.mismatch >= PRESENCE_SWITCH_FRAMES) {
+                        ESP_LOGI(TAG, "visit %d: different face? similarity %.2f (%d/%d)", v.id, sim, v.mismatch, needed);
+                        if (v.mismatch >= needed) {
                             end_visit("switched", face.frontal, face.faces);
                             switched = true;
                         }
@@ -254,8 +264,10 @@ void PresenceDetector::Loop() {
             if (gone > 1500) display_->LookAt(0, 0);
             // Gone: a few seconds without a face; a bit longer while the visitor still speaks
             // (looking down at a paper, turning to a companion); never more than the hard limit.
+            // while the robot speaks, people look away: only the hard limit then
+            bool listening = state == kDeviceStateListening;
             bool left = (!talking && gone > PRESENCE_LEAVE_MS) ||
-                        (talking && gone > PRESENCE_LEAVE_TALKING_MS && now - last_voice > 4000) ||
+                        (listening && gone > PRESENCE_LEAVE_TALKING_MS && now - last_voice > 4000) ||
                         gone > PRESENCE_LEAVE_HARD_MS;
             if (left) {
                 ESP_LOGI(TAG, "visit %d: nobody in view for %lld ms", v.id, gone);

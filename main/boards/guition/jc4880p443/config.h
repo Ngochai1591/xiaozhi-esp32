@@ -55,12 +55,14 @@
 #define PRESENCE_MIN_FACE_WIDTH 0.07f   // face width / frame width; ~1.2 m away
 #define PRESENCE_DWELL_MS 1000          // must stay this long before the greeting
 #define PRESENCE_LEAVE_MS 5000          // nobody in view this long = the visit is over
-#define PRESENCE_LEAVE_TALKING_MS 6000  // ... during a conversation, and no voice for 4 s either
+#define PRESENCE_LEAVE_TALKING_MS 8000  // ... while listening, and no voice for 4 s either (speaking: hard limit only)
 #define PRESENCE_LEAVE_HARD_MS 15000    // ... in any case
 #define PRESENCE_FEAT_EVERY_MS 1500     // visitor signature (same person?) this often
-#define PRESENCE_SAME_PERSON 0.45f      // face-embedding similarity below this = another person
+#define PRESENCE_SAME_PERSON 0.35f      // face-embedding similarity below this = another person
 #define PRESENCE_SAME_LOOK 0.75f        // colour-signature similarity below this = another person
-#define PRESENCE_SWITCH_FRAMES 3        // ... this many checks in a row
+#define PRESENCE_SWITCH_FRAMES 3        // ... this many checks in a row (idle, or right after a gap)
+#define PRESENCE_SWITCH_FRAMES_TALKING 10  // ... during a conversation without a gap in view
+#define PRESENCE_GAP_MS 800             // no face this long, then a face again = maybe someone else
 #define PRESENCE_ABANDON_MS 8000        // listening, nobody in view and no voice: end the chat
 #define PRESENCE_ABANDON_HARD_MS 20000  // listening, nobody in view (even with noise): end the chat
 #define PRESENCE_MIRROR_X 0             // 1 if the eyes look the wrong way
