@@ -108,6 +108,7 @@ void PresenceDetector::Loop() {
     int next_id = 1;
     int64_t last_log = 0, last_voice = 0;
     int64_t listening_since = 0, last_activity = 0, last_face = 0;
+    int64_t look_listen_since = 0;
     bool warned_format = false;
 
     bool switched = false;
@@ -273,6 +274,22 @@ void PresenceDetector::Loop() {
                 ESP_LOGI(TAG, "visit %d: nobody in view for %lld ms", v.id, gone);
                 end_visit("left", false, 0);
             }
+        }
+
+        // "Chỉ nghe khi có người nhìn" (crowded or noisy places): while listening, nobody
+        // looking at the robot for a few seconds ends the conversation, even if the noise
+        // keeps the voice detector on.
+        if (state == kDeviceStateListening && QuickState::Get().look_to_talk.load()) {
+            if (look_listen_since == 0) look_listen_since = now;
+            int64_t looked = last_look_ms_.load();
+            int64_t ref = looked > look_listen_since ? looked : look_listen_since;
+            if (now - ref > PRESENCE_LOOK_LISTEN_MS) {
+                ESP_LOGI(TAG, "listening but nobody looks at the robot: ending the conversation");
+                look_listen_since = 0;
+                display_->RequestEndChat();
+            }
+        } else {
+            look_listen_since = 0;
         }
 
         // A conversation without a visit (wake word, tap to talk) that nobody follows any

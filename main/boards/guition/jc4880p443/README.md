@@ -305,3 +305,11 @@ Thời tiết: robot tự lấy lại từ Open-Meteo. Lịch / Ghi chú / Tin t
 `{"jsonrpc":"2.0","method":"notifications/refresh","params":{"app":"calendar"|"notes"|"news"}}`, server
 trả lời bằng `self.home.set_events` / `set_notes` / `set_news`. Có dữ liệu mới trong 10 giây thì hiện
 "Đã cập nhật", không thì "Chưa có gì mới".
+
+### Phòng ồn, có nhạc
+
+- Mỗi lượt nghe tối đa `LISTEN_MAX_MS` (15 giây): hết giờ thì robot gửi những gì đã nghe (trừ khi
+  bật "Chạm để nói").
+- "Chỉ nghe khi có người nhìn" (Cài đặt): ngoài từ đánh thức, khi đang nghe mà 4 giây không ai nhìn
+  robot thì kết thúc hội thoại, dù tiếng ồn làm bộ phát hiện giọng nói vẫn bật.
+- "Chạm để nói": chạm mặt robot để bắt đầu, chạm lần nữa để gửi — chắc chắn nhất khi rất ồn.

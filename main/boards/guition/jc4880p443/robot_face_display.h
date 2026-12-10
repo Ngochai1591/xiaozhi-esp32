@@ -170,6 +170,8 @@ private:
     std::function<void(bool)> theme_switch_;
     std::atomic<uint32_t> inactive_ms_{0};
     std::atomic<bool> end_chat_req_{false};
+    uint32_t listen_start_ms_ = 0;    // this listening turn started (cap: LISTEN_MAX_MS)
+    bool listen_capped_ = false;
     std::atomic<bool> sched_off_{false};   // turned off by the clinic-hours schedule
     bool InSleepWindow() const;
     ExtrasUi extras_;

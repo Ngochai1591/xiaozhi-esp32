@@ -769,6 +769,24 @@ void RobotFaceDisplay::TickQuick() {
     } else if (state == kDeviceStateIdle) {
         mic_end_sent_ = false;
     }
+    // A noisy room or music keeps the voice detector "on" and the robot would listen
+    // forever: one turn of listening lasts at most LISTEN_MAX_MS, then what was heard is
+    // sent (manual stop). Not with "Chạm để nói" (the visitor taps to send).
+    if (state == kDeviceStateListening && !q.ptt.load()) {
+        if (listen_start_ms_ == 0) listen_start_ms_ = lv_tick_get() | 1;
+        if (lv_tick_elaps(listen_start_ms_) > LISTEN_MAX_MS && !listen_capped_) {
+            listen_capped_ = true;
+            ESP_LOGI("RobotFace", "listening for %d s: sending what was heard", LISTEN_MAX_MS / 1000);
+            auto& app = Application::GetInstance();
+            app.Schedule([&app]() {
+                if (app.GetDeviceState() == kDeviceStateListening) app.StopListening();
+            });
+        }
+    } else {
+        listen_start_ms_ = 0;
+        listen_capped_ = false;
+    }
+
     int minutes = QuickState::AutolockMinutes(q.autolock.load());
     if (minutes > 0 && !locked_.load() && state == kDeviceStateIdle && home_.covering() &&
         !home_.InFrame() && !phone_.shade_open() &&

@@ -63,6 +63,8 @@
 #define PRESENCE_SWITCH_FRAMES 3        // ... this many checks in a row (idle, or right after a gap)
 #define PRESENCE_SWITCH_FRAMES_TALKING 10  // ... during a conversation without a gap in view
 #define PRESENCE_GAP_MS 800             // no face this long, then a face again = maybe someone else
+#define LISTEN_MAX_MS 15000             // one listening turn at most this long (noise, music)
+#define PRESENCE_LOOK_LISTEN_MS 4000    // "Chỉ nghe khi có người nhìn": nobody looking this long while listening = end
 #define PRESENCE_ABANDON_MS 8000        // listening, nobody in view and no voice: end the chat
 #define PRESENCE_ABANDON_HARD_MS 20000  // listening, nobody in view (even with noise): end the chat
 #define PRESENCE_MIRROR_X 0             // 1 if the eyes look the wrong way
