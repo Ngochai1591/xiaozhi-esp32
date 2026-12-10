@@ -710,11 +710,12 @@ void RobotFaceDisplay::ShowUpgradeCover() {
             }
         }
         lv_anim_delete_all();   // nothing left to animate
-        // The panel still blinks on every flash erase: the DSI frame DMA is restarted by an
-        // interrupt that cannot run while the cache is off (CONFIG_LCD_DSI_ISR_CACHE_SAFE is
-        // not usable here: the LVGL port and camera callbacks are not in IRAM). Keep the
-        // screen dim during the update so the blinking is barely visible.
+#if !CONFIG_LCD_DSI_ISR_CACHE_SAFE
+        // Without CONFIG_LCD_DSI_ISR_CACHE_SAFE the panel blinks on every flash erase (the
+        // DSI frame DMA is restarted by an interrupt that cannot run while the cache is off):
+        // keep the screen dim during the update so the blinking is barely visible.
         if (auto* bl = Board::GetInstance().GetBacklight()) bl->SetBrightness(12, false);
+#endif
     }
     int pct = upgrade_percent_.load();
     if (pct != upgrade_shown_) {
